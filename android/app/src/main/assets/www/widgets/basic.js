@@ -126,7 +126,9 @@ W.forecast = {
   create(box, { o }) {
     const daily = o.mode === 'daily';
     const row = h('div', 'fc');
-    box.append(h('div', 'w-title', en(daily ? '7-day forecast' : 'Next hours'), h('span', 'w-sub', '')), row);
+    const title = h('div', 'w-title', en(daily ? '7-day forecast' : 'Next hours'), h('span', 'w-sub', ''));
+    let shownTitle = daily ? '7-day forecast' : 'Next hours';
+    box.append(title, row);
     return {
       update() {
         const w = D.weather;
@@ -162,6 +164,9 @@ W.forecast = {
           }
         }
         row.replaceChildren(...cells);
+        // a narrow widget (or a model with a shorter forecast) shows fewer than 7 days: the title must not promise 7
+        const want = !daily ? 'Next hours' : cells.length >= 7 ? '7-day forecast' : 'Forecast';
+        if (want !== shownTitle) { shownTitle = want; title.firstChild.replaceWith(en(want)); }
       },
     };
   },
