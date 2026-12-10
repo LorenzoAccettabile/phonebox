@@ -349,8 +349,35 @@ public sealed class MacMediaTests
         Assert.InRange(playing.PosMs, 320_500, 321_500);
         var stalePause = monitor.ReadMacSystemMedia(Frame(false, 267, at), at.AddSeconds(55)).Item1!;
         Assert.InRange(stalePause.PosMs, 321_500, 322_500);
+        // the stream hands out the same cached update again at the next reading
+        var stalePauseAgain = monitor.ReadMacSystemMedia(Frame(false, 267, at), at.AddSeconds(55.5)).Item1!;
+        Assert.Equal(stalePause.PosMs, stalePauseAgain.PosMs);
         var realPause = monitor.ReadMacSystemMedia(Frame(false, 322, at.AddSeconds(55)), at.AddSeconds(56)).Item1!;
         Assert.InRange(realPause.PosMs, 321_500, 322_500);
+    }
+
+    // Without the content item id, two Spotify tracks of the same name are still told apart by artist and album: the
+    // next one asks the player for its position and does not keep the previous track's cover.
+    [Fact]
+    public void SpotifySameTitleNextTrackIsANewTrack()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+        long playerPosition = 90_000;
+        monitor.AppPosition = _ => playerPosition;
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(string artist, bool art) =>
+            "{\"title\":\"Intro\",\"artist\":\"" + artist + "\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":200,\"elapsedTime\":0,\"playbackRate\":1,\"playing\":true,\"contentItemIdentifier\":\"" + artist + "\""
+            + (art ? ",\"artworkData\":\"" + png + "\"" : "") + "}";
+
+        var first = monitor.ReadMacSystemMedia(Frame("A", true), t0).Item1!;
+        Assert.Equal(90_000, first.PosMs);
+        Assert.Equal(1, first.ArtId);
+        playerPosition = 2_000;
+        var next = monitor.ReadMacSystemMedia(Frame("B", false), t0.AddSeconds(1)).Item1!;
+        Assert.Equal(2_000, next.PosMs);
+        Assert.Equal(0, next.ArtId);
     }
 
     // Chromium-based browsers on Linux hand MPRIS a temp file whose six random characters look like an extension (#1216)
