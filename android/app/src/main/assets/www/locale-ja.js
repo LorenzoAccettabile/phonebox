@@ -2091,7 +2091,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5時間",
       "5-hour session": "5時間セッション",
       "7-day forecast": "7日間予報",
-      "Forecast": "予測",
+      "Forecast": "天気予報",
       "Active": "アクティブ",
       "Add a calendar in Settings › General": "設定 › 一般のカレンダーを追加",
       "Add rules in Settings › Rules": "設定 › ルールでルールを追加",
