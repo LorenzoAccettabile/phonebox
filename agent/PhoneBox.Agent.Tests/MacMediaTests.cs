@@ -309,6 +309,50 @@ public sealed class MacMediaTests
         Assert.NotNull(monitor.Art);
     }
 
+    // Spotify (macOS 27) publishes a new contentItemIdentifier on every play/pause, first without artwork; the artwork
+    // follows ~70 ms later. The picture and its artId must stay the same.
+    [Fact]
+    public void SpotifyPlayPauseKeepsArtworkAndArtId()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var png = Convert.ToBase64String([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+        var t0 = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(string item, bool playing, bool art)
+        {
+            var artPart = art ? ",\"artworkData\":\"" + png + "\"" : "";
+            return "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+                + "\"duration\":382.8,\"elapsedTime\":100,\"playbackRate\":1,\"playing\":" + (playing ? "true" : "false")
+                + ",\"timestamp\":" + t0.ToUnixTimeSeconds() + ",\"contentItemIdentifier\":\"" + item + "\"" + artPart + "}";
+        }
+
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("A", true, true), t0.AddSeconds(1)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("B", false, false), t0.AddSeconds(2)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("B", false, true), t0.AddSeconds(2.1)).Item1!.ArtId);
+        Assert.Equal(1, monitor.ReadMacSystemMedia(Frame("C", true, false), t0.AddSeconds(5)).Item1!.ArtId);
+        Assert.NotNull(monitor.Art);
+    }
+
+    // The first update after a pause can still carry the last play update's ElapsedTime and Timestamp (Spotify: checked);
+    // the position must not fall back to where that update left it.
+    [Fact]
+    public void StalePauseUpdateDoesNotMoveThePositionBack()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var at = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(bool playing, int elapsed, DateTimeOffset published) =>
+            "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":382.8,\"elapsedTime\":" + elapsed + ",\"playbackRate\":" + (playing ? 1 : 0)
+            + ",\"playing\":" + (playing ? "true" : "false") + ",\"timestamp\":" + published.ToUnixTimeSeconds()
+            + ",\"contentItemIdentifier\":\"X\"}";
+
+        var playing = monitor.ReadMacSystemMedia(Frame(true, 267, at), at.AddSeconds(54)).Item1!;
+        Assert.InRange(playing.PosMs, 320_500, 321_500);
+        var stalePause = monitor.ReadMacSystemMedia(Frame(false, 267, at), at.AddSeconds(55)).Item1!;
+        Assert.InRange(stalePause.PosMs, 321_500, 322_500);
+        var realPause = monitor.ReadMacSystemMedia(Frame(false, 322, at.AddSeconds(55)), at.AddSeconds(56)).Item1!;
+        Assert.InRange(realPause.PosMs, 321_500, 322_500);
+    }
+
     // Chromium-based browsers on Linux hand MPRIS a temp file whose six random characters look like an extension (#1216)
     [Theory]
     [InlineData(".org.chromium.Chromium.Wa6XAo", true)]

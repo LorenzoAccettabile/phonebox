@@ -39,6 +39,9 @@ public sealed class MediaMonitor : BackgroundService
     private long _macPositionMs;
     private long _macLastRawPositionMs;
     private DateTimeOffset _macPositionAt;
+    private DateTimeOffset? _macLastPublishedAt;
+    private bool _macLastPlaying;
+    private double _macLastRate;
     private string _macAnchorKey = "";
     private bool _macAnchorPlaying;
     private DateTimeOffset _macAnchorAt;
@@ -496,9 +499,13 @@ public sealed class MediaMonitor : BackgroundService
                 (_, "") => uniqueId,
                 _ => uniqueId + "\n" + contentId,
             };
+            // Spotify publishes a new ContentItemIdentifier on every play/pause (macOS 27: checked), so there it does not
+            // name the track: keying on it reset the position and dropped the artwork each time playback was toggled
+            if (bundle == "com.spotify.client" && uniqueId.Length == 0) itemId = "0";
             var positionKey = sourceKey + "\n" + itemId;
             var now = sampledAt ?? DateTimeOffset.UtcNow;
             LastSampleTicks = System.Diagnostics.Stopwatch.GetTimestamp(); // the position is as of now, whatever the artwork below takes
+            var sameItem = positionKey == _macPositionKey && _macPositionAt != default;
             if (positionKey != _macPositionKey)
             {
                 _macPositionKey = positionKey;
@@ -515,9 +522,16 @@ public sealed class MediaMonitor : BackgroundService
             // ElapsedTime is only valid as of the Timestamp the source published it with (browsers publish it on play,
             // pause and seek, not while playing), so the real position is that plus the time since, at the playback rate
             var publishedAt = MacPublishedAt(data, prefix + "Timestamp", now) ?? MacPublishedAt(data, "timestamp", now);
-            if (publishedAt is { } at)
+            if (publishedAt is { } at && !playing && _macLastPlaying && sameItem && at == _macLastPublishedAt)
             {
-                _macPositionMs = MediaTimeline.AdvancePositionMs(rawPosition, (now - at).TotalMilliseconds, playing, playbackRate, durationMs);
+                // The first update after a pause can still carry the ElapsedTime and Timestamp of the last play update
+                // (Spotify: checked), which would put the bar back to where that update left it. Playback ran until now.
+                _macPositionMs = MediaTimeline.AdvancePositionMs(_macPositionMs, (now - _macPositionAt).TotalMilliseconds, true, _macLastRate, durationMs);
+                _macLastRawPositionMs = rawPosition;
+            }
+            else if (publishedAt is { } at2)
+            {
+                _macPositionMs = MediaTimeline.AdvancePositionMs(rawPosition, (now - at2).TotalMilliseconds, playing, playbackRate, durationMs);
                 _macLastRawPositionMs = rawPosition;
             }
             else if (bundle is "com.spotify.client" or "com.apple.Music")
@@ -534,6 +548,9 @@ public sealed class MediaMonitor : BackgroundService
                 }
             }
             _macPositionAt = now;
+            _macLastPublishedAt = publishedAt;
+            _macLastPlaying = playing;
+            _macLastRate = playbackRate;
             if (durationMs > 0) _macPositionMs = Math.Min(_macPositionMs, durationMs);
 
             var artist = Str("Artist", "artist");
