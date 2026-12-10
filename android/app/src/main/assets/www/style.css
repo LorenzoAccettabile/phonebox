@@ -502,9 +502,10 @@ body.night #navCard, body.night #navChip { display: none; }
 .art-wrap img { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .5s; }
 .media-artwork-fit .art-wrap img { object-fit: contain; }
 .art-wrap img.on { opacity: 1; }
-.art-ph { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; font-size: 34px; color: rgba(255, 255, 255, .5); }
-/* the placeholder comes after the cover, so it would be drawn over it: hide it once the cover has faded in (.5s) */
-.art-wrap img.on + .art-ph { visibility: hidden; transition: visibility 0s .5s; }
+.art-ph { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; font-size: 34px; color: rgba(255, 255, 255, .5); transition: opacity .5s; }
+/* the placeholder comes after the cover, so it would be drawn over it: it fades out as the cover fades in, on the
+   cover's own transition, so an interrupted fade reverses both together */
+.art-wrap img.on + .art-ph { opacity: 0; }
 .m-text { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
 .m-app { display: flex; align-items: center; gap: 5px; font-size: clamp(9px, 4.5cqh, 13px); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--ambient)); font-weight: 600; }
 .m-swap { position: absolute; top: clamp(6px, 3cqh, 12px); inset-inline-end: clamp(8px, 2.5cqw, 14px); z-index: 1; display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
