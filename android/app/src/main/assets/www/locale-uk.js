@@ -2091,6 +2091,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5 годин",
       "5-hour session": "5- годинний сеанс",
       "7-day forecast": "Прогноз на 7 днів",
+      "Forecast": "Прогноз",
       "Active": "Активний",
       "Add a calendar in Settings › General": "Додати календар за допомогою пункту меню Параметри › Загальні",
       "Add rules in Settings › Rules": "Додати правила за допомогою пункту меню Параметри › Правила",

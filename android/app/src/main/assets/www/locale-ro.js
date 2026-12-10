@@ -2075,6 +2075,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5 ore",
       "5-hour session": "Sesiune de 5 ore",
       "7-day forecast": "Prognoză pe 7 zile",
+      "Forecast": "Prognoză",
       "Active": "Activ",
       "Add a calendar in Settings › General": "Adaugă un calendar în Setări › General",
       "Add rules in Settings › Rules": "Adaugă reguli în Setări › Reguli",

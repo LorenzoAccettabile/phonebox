@@ -2126,6 +2126,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5 ساعات",
       "5-hour session": "جلسة مدتها 5 ساعات",
       "7-day forecast": "التنبؤ لمدة 7 أيام",
+      "Forecast": "التوقعات",
       "Active": "نشط",
       "Add a calendar in Settings › General": "إضافة تقويم في الإعدادات › عام",
       "Add rules in Settings › Rules": "إضافة القواعد في الإعدادات › القواعد",

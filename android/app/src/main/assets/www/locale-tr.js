@@ -1380,6 +1380,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5 saatlik",
       "5-hour session": "5 saatlik oturum",
       "7-day forecast": "7 günlük tahmin",
+      "Forecast": "Tahmin",
       "Active": "Etkin",
       "Add a calendar in Settings › General": "Ayarlar › Genel bölümünden bir takvim ekleyin",
       "Add rules in Settings › Rules": "Ayarlar › Kurallar bölümünden kural ekleyin",

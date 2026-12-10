@@ -2091,6 +2091,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5hodinový",
       "5-hour session": "5 hodinový kurz",
       "7-day forecast": "7denní předpověď počasí",
+      "Forecast": "Předpověď",
       "Active": "Aktivní",
       "Add a calendar in Settings › General": "Přidání kalendáře v Nastavení › Obecné",
       "Add rules in Settings › Rules": "Přidání pravidel v Nastavení › Pravidla",

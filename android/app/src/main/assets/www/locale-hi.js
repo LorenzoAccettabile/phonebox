@@ -2091,6 +2091,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "5-hour": "5 घंटे",
       "5-hour session": "5 घंटे का सत्र",
       "7-day forecast": "7- दिन पूर्वानुमान",
+      "Forecast": "पूर्वानुमान",
       "Active": "सक्रिय",
       "Add a calendar in Settings › General": "सेटिंग में पंचांग जोड़ें › सामान्य",
       "Add rules in Settings › Rules": "विन्यास में नियम जोड़ें",
