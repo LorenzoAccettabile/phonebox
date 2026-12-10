@@ -508,6 +508,7 @@ public sealed class MediaMonitor : BackgroundService
             var now = sampledAt ?? DateTimeOffset.UtcNow;
             LastSampleTicks = System.Diagnostics.Stopwatch.GetTimestamp(); // the position is as of now, whatever the artwork below takes
             var sameItem = positionKey == _macPositionKey && _macPositionAt != default;
+            var previousRawPositionMs = _macLastRawPositionMs; // the block below overwrites it
             if (positionKey != _macPositionKey)
             {
                 _macPositionKey = positionKey;
@@ -530,8 +531,9 @@ public sealed class MediaMonitor : BackgroundService
             {
                 // The first update after a pause can still carry the ElapsedTime and Timestamp of the last play update
                 // (Spotify: checked), which would put the bar back to where that update left it. Playback ran until now;
-                // the same update read again while paused (the stream's cached reading) keeps that position.
-                if (publishedAt != _macHeldPublishedAt)
+                // the same update read again while paused (the stream's cached reading) keeps that position. A new
+                // ElapsedTime under the old Timestamp is already where playback stopped, so it is not advanced.
+                if (publishedAt != _macHeldPublishedAt && rawPosition == previousRawPositionMs)
                     _macPositionMs = MediaTimeline.AdvancePositionMs(_macPositionMs, (now - _macPositionAt).TotalMilliseconds, true, _macLastRate, durationMs);
                 _macLastRawPositionMs = rawPosition;
             }

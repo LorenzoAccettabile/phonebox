@@ -356,6 +356,25 @@ public sealed class MacMediaTests
         Assert.InRange(realPause.PosMs, 321_500, 322_500);
     }
 
+    // A pause update with a new ElapsedTime under the previous Timestamp already says where playback stopped: it is not
+    // advanced by the time since the last reading.
+    [Fact]
+    public void PauseUpdateWithNewElapsedTimeUnderOldTimestampIsNotAdvanced()
+    {
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var at = DateTimeOffset.FromUnixTimeSeconds(1_796_892_452);
+        string Frame(bool playing, int elapsed) =>
+            "{\"title\":\"Track\",\"artist\":\"Artist\",\"album\":\"Album\",\"bundleIdentifier\":\"com.spotify.client\","
+            + "\"duration\":382.8,\"elapsedTime\":" + elapsed + ",\"playbackRate\":" + (playing ? 1 : 0)
+            + ",\"playing\":" + (playing ? "true" : "false") + ",\"timestamp\":" + at.ToUnixTimeSeconds() + "}";
+
+        monitor.ReadMacSystemMedia(Frame(true, 267), at.AddSeconds(54));
+        var paused = monitor.ReadMacSystemMedia(Frame(false, 322), at.AddSeconds(55)).Item1!;
+        Assert.Equal(322_000, paused.PosMs);
+        var pausedAgain = monitor.ReadMacSystemMedia(Frame(false, 322), at.AddSeconds(56)).Item1!;
+        Assert.Equal(322_000, pausedAgain.PosMs);
+    }
+
     // Without the content item id, two Spotify tracks of the same name are still told apart by artist and album: the
     // next one asks the player for its position and does not keep the previous track's cover.
     [Fact]
