@@ -32,3 +32,13 @@ test('the app volume option alone does not hide the row', async ({ page }) => {
   await open(page, { volume: false });
   await expect(page.locator('.w-media .volr')).toBeVisible();
 });
+
+test('without the volume row the play buttons sit in the middle of the card', async ({ page }) => {
+  await open(page, { showVolume: false });
+  const off = await page.locator('.w-media').evaluate((w) => {
+    const r = [...w.querySelector('.m-controls').children].map((e) => e.getBoundingClientRect()).filter((x) => x.width > 0);
+    const card = w.getBoundingClientRect();
+    return Math.abs((Math.min(...r.map((x) => x.left)) + Math.max(...r.map((x) => x.right))) / 2 - (card.left + card.right) / 2);
+  });
+  expect(off).toBeLessThanOrEqual(2);
+});
