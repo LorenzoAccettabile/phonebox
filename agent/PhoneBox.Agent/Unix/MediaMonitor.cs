@@ -68,6 +68,11 @@ public sealed class MediaMonitor : BackgroundService
     internal Func<string, long?> AppPosition { get; set; } = ReadAppPosition;
     /// <summary>Replaces host tool calls in polling tests.</summary>
     internal Func<(MediaSnapshot?, string)>? ReadPlatform { get; set; }
+    /// <summary>The cover embedded in a local file with these tags (title, artist, album); a test supplies its own.</summary>
+    internal Func<string, string, string, AlbumArt?> FindLocalArt { get; set; } = (title, artist, album) => LocalFileArt.Find(title, artist, album);
+    // the local file's cover for the track under _macLocalArtKey, looked up once per track
+    private string _macLocalArtKey = "";
+    private AlbumArt? _macLocalArt;
     internal TimeSpan ActivePollInterval { get; set; } = ActivePoll;
     internal TimeSpan IdlePollInterval { get; set; } = IdlePoll;
     private string _macSourceKey = "";
@@ -170,6 +175,10 @@ public sealed class MediaMonitor : BackgroundService
             }
             if (_macArtKey.Length > 0) { _macArtKey = ""; _macArtEncoded = ""; _artUrl = "\0"; }
             var artKey = ArtKey(art);
+            // Spotify's AppleScript has no artwork url for a song from its Local Files: the file's own cover, looked up
+            // by the song's tags (the empty url is the same for every such song)
+            var localFile = OperatingSystem.IsMacOS() && string.IsNullOrEmpty(art) && snap.App == "Spotify";
+            if (localFile) artKey = "local\n" + snap.Title + "\n" + snap.Artist + "\n" + snap.Album;
             var trusted = OperatingSystem.IsLinux() && IsTrustedArtOrigin(art, _config?.Get().MediaArtworkOrigin);
             // a local server's artwork that could not be read (the server was restarting) is tried again after a wait
             // that grows to five minutes; a picture that was read is kept, and public artwork is not asked for again
@@ -179,7 +188,7 @@ public sealed class MediaMonitor : BackgroundService
                 if (artKey != _artUrl || trusted != _trustedArt) { _artRetryAt = 0; _artBackoff = 0; }
                 _artUrl = artKey;
                 _trustedArt = trusted;
-                var loaded = await LoadArt(art, trusted);
+                var loaded = localFile ? LocalArt("applescript", snap.Title, snap.Artist, snap.Album) : await LoadArt(art, trusted);
                 if (loaded is null && trusted && !string.IsNullOrEmpty(art))
                 {
                     _artBackoff = Math.Min(300_000, _artBackoff == 0 ? 10_000 : _artBackoff * 2);
@@ -607,7 +616,16 @@ public sealed class MediaMonitor : BackgroundService
             if (artKey != _macArtKey) { _macArtKey = artKey; _macArtEncoded = ""; Art = null; _macArtMissingSince = null; }
             var encoded = Str("ArtworkData", "artworkData");
             if (encoded.Length > 0) _macArtMissingSince = null;
-            if (encoded.Length == 0)
+            // Spotify publishes no artwork for a song from its Local Files: the file's own cover is shown instead
+            var local = encoded.Length == 0 && bundle == "com.spotify.client" ? LocalArt(artKey, title, artist, album) : null;
+            if (local is not null)
+            {
+                _macArtEncoded = "";
+                // the same picture found through the other reader (AppleScript) is not a new cover for the phone
+                if (Art is null || Art.Mime != local.Mime || !Art.Bytes.AsSpan().SequenceEqual(local.Bytes)) { Art = local; _artId++; }
+                else Art = local;
+            }
+            else if (encoded.Length == 0)
             {
                 // the same track without its artwork: keep the cover through a short gap (see ArtMissingGrace)
                 _macArtMissingSince ??= now;
@@ -710,6 +728,19 @@ public sealed class MediaMonitor : BackgroundService
         var tabs = lines.Select(line => line.TrimEnd('\r').Split('\t', 2)).Where(parts => parts.Length == 2).ToArray();
         var match = tabs.FirstOrDefault(parts => parts[1].Contains(title, StringComparison.OrdinalIgnoreCase));
         return match?[0] ?? "";
+    }
+
+    /// <summary>The local file's cover for this track: Spotlight is asked once per track, not on every reading. Keyed by
+    /// the tags, not the track: at a track change Now Playing can show the new title with the old artist for a moment
+    /// (Spotify: checked), and the miss for that mix must not stand for the whole track.</summary>
+    private AlbumArt? LocalArt(string artKey, string title, string artist, string album)
+    {
+        var key = artKey + "\n" + title + "\n" + artist + "\n" + album;
+        if (_macLocalArtKey == key) return _macLocalArt;
+        _macLocalArtKey = key;
+        try { _macLocalArt = FindLocalArt(title, artist, album); }
+        catch (Exception ex) { log.LogDebug("media: local artwork: {Msg}", ex.Message); _macLocalArt = null; }
+        return _macLocalArt;
     }
 
     private static AlbumArt? DecodeMacArt(string encoded)
