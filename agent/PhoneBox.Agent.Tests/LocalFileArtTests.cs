@@ -13,8 +13,9 @@ public sealed class LocalFileArtTests
     private static byte[] Be32(int v) { var b = new byte[4]; BinaryPrimitives.WriteInt32BigEndian(b, v); return b; }
     private static byte[] SyncSafe(int v) => [(byte)(v >> 21 & 0x7f), (byte)(v >> 14 & 0x7f), (byte)(v >> 7 & 0x7f), (byte)(v & 0x7f)];
 
-    private static byte[] Frame(int version, string id, byte[] body) =>
-        [.. Encoding.ASCII.GetBytes(id), .. version == 4 ? SyncSafe(body.Length) : Be32(body.Length), 0, 0, .. body];
+    private static byte[] Frame(int version, string id, byte[] body, byte format = 0) => version == 2
+        ? [.. Encoding.ASCII.GetBytes(id), (byte)(body.Length >> 16), (byte)(body.Length >> 8), (byte)body.Length, .. body]
+        : [.. Encoding.ASCII.GetBytes(id), .. version == 4 ? SyncSafe(body.Length) : Be32(body.Length), 0, format, .. body];
 
     private static byte[] Apic(byte encoding, byte type, byte[] picture, string description = "Cover")
     {
@@ -22,11 +23,16 @@ public sealed class LocalFileArtTests
         return [encoding, .. "image/jpeg"u8, 0, type, .. desc, .. picture];
     }
 
-    private static byte[] Id3(int version, params byte[][] frames)
+    private static byte[] Id3(int version, params byte[][] frames) => Id3(version, 0, [.. frames.SelectMany(f => f)]);
+
+    private static byte[] Id3(int version, byte flags, byte[] frames)
     {
-        byte[] body = [.. frames.SelectMany(f => f), 0, 0, 0, 0];
-        return [.. "ID3"u8, (byte)version, 0, 0, .. SyncSafe(body.Length), .. body, 0xff, 0xfb, 0x90, 0x00];
+        byte[] body = [.. frames, 0, 0, 0, 0];
+        return [.. "ID3"u8, (byte)version, 0, flags, .. SyncSafe(body.Length), .. body, 0xff, 0xfb, 0x90, 0x00];
     }
+
+    /// <summary>ID3 unsynchronisation: a zero after every FF.</summary>
+    private static byte[] Unsync(byte[] b) => [.. b.SelectMany(x => x == 0xff ? new byte[] { 0xff, 0 } : [x])];
 
     [Theory]
     [InlineData(3)]
@@ -91,58 +97,205 @@ public sealed class LocalFileArtTests
     }
 
     [Fact]
-    public void TheFirstFoundFileWithAPictureIsUsed()
+    public void AVersion22PicFrameIsRead()
     {
-        var dir = Directory.CreateTempSubdirectory("pb-localart-").FullName;
-        try
-        {
-            var none = Path.Combine(dir, "a.mp3"); File.WriteAllBytes(none, Id3(3));
-            var with = Path.Combine(dir, "b.mp3"); File.WriteAllBytes(with, Id3(3, Frame(3, "APIC", Apic(0, 3, Jpeg))));
-            string? asked = null;
-            var art = LocalFileArt.Find("505", "Arctic Monkeys", "", q => { asked = q; return [Path.Combine(dir, "missing.mp3"), none, with]; });
-            Assert.Equal(Jpeg, art!.Bytes);
-            Assert.Contains("505", asked);
-            Assert.Null(LocalFileArt.Find("", "x", "y", _ => throw new InvalidOperationException("not asked")));
-        }
-        finally { Directory.Delete(dir, true); }
+        byte[] pic = [0, .. "JPG"u8, 3, .. "Cover"u8, 0, .. Jpeg];
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(2, Frame(2, "TT2", [0, .. "x"u8]), Frame(2, "PIC", pic)))!.Bytes);
     }
 
     [Fact]
-    public void SpotifyWithoutArtworkShowsTheLocalFilesCoverOncePerTrack()
+    public void AnUnsynchronisedTagIsRead()
+    {
+        // v2.3: the whole tag; v2.4: the frame says it itself
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(3, 0x80, Unsync(Frame(3, "APIC", Apic(0, 3, Jpeg)))))!.Bytes);
+        var body = Unsync(Apic(0, 3, Jpeg));
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", body, format: 0x02)))!.Bytes);
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void AnExtendedHeaderIsSkipped(int version)
+    {
+        // v2.3: its size without itself (then flags and padding size); v2.4: a sync-safe size with itself
+        byte[] extended = version == 3 ? [.. Be32(6), 0, 0, 0, 0, 0, 0] : [.. SyncSafe(6), 1, 0];
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(version, 0x40, [.. extended, .. Frame(version, "APIC", Apic(0, 3, Jpeg))]))!.Bytes);
+    }
+
+    [Fact]
+    public void AVersion24FrameWithADataLengthAndAGroupIsRead()
+    {
+        byte[] apic = Apic(0, 3, Jpeg);
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", [.. SyncSafe(apic.Length), .. apic], format: 0x01)))!.Bytes);
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", [7, .. SyncSafe(apic.Length), .. apic], format: 0x41)))!.Bytes);
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", [7, .. apic], format: 0x20)))!.Bytes);
+    }
+
+    [Fact]
+    public void ACompressedOrEncryptedFrameIsNotRead()
+    {
+        Assert.Null(LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", Apic(0, 3, Jpeg), format: 0x08))));
+        Assert.Null(LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 3, Jpeg), format: 0x80))));
+        // a picture after it still is
+        Assert.Equal(Png, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", Apic(0, 3, Jpeg), format: 0x04), Frame(4, "APIC", Apic(0, 4, Png))))!.Bytes);
+    }
+
+    [Fact]
+    public void AnOversizeLengthEndsTheTagWithoutAnError()
+    {
+        // a frame claiming more than the tag holds, a tag claiming more than the file, a tag past the size limit
+        byte[] frame = [.. "APIC"u8, .. Be32(int.MaxValue), 0, 0, .. Apic(0, 3, Jpeg)];
+        Assert.Null(LocalFileArt.Embedded(Id3(3, 0, frame)));
+        Assert.Null(LocalFileArt.Embedded([.. "ID3"u8, 4, 0, 0, 0x7f, 0x7f, 0x7f, 0x7f, .. Frame(4, "APIC", Apic(0, 3, Jpeg))]));
+        Assert.Null(LocalFileArt.Embedded([.. "ID3"u8, 3, 0, 0, .. SyncSafe(LocalFileArt.MaxTagBytes + 1), .. Frame(3, "APIC", Apic(0, 3, Jpeg))]));
+    }
+
+    [Fact]
+    public void APictureLargerThanTheArtworkLimitIsNotTaken()
+    {
+        byte[] big = [.. Jpeg, .. new byte[MediaMonitor.MaxArtBytes]];
+        Assert.Null(LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 3, big)))));
+    }
+
+    [Fact]
+    public void TruncatedFlacAndMp4FilesHaveNone()
+    {
+        byte[] Len(int n) => [(byte)(n >> 16), (byte)(n >> 8), (byte)n];
+        byte[] picture = [.. Be32(3), .. Be32(10), .. "image/jpeg"u8, .. Be32(0), .. new byte[16], .. Be32(Jpeg.Length), .. Jpeg];
+        byte[] flac = [.. "fLaC"u8, 0x86, .. Len(picture.Length), .. picture];
+        Assert.Null(LocalFileArt.Embedded(flac[..^3]));               // the block runs past the end
+        byte[] lying = [.. picture[..^(Jpeg.Length + 4)], .. Be32(int.MaxValue), .. Jpeg];
+        Assert.Null(LocalFileArt.Embedded([.. "fLaC"u8, 0x86, .. Len(lying.Length), .. lying])); // a picture longer than its block
+        Assert.Null(LocalFileArt.Embedded([.. "fLaC"u8, 0x86, .. Len(8), .. Be32(3), .. Be32(int.MaxValue)])); // a MIME length past it
+
+        byte[] mp4 = [.. Atom("ftyp", "M4A "u8.ToArray()), .. Atom("moov", Atom("udta", Atom("meta", new byte[4],
+            Atom("ilst", Atom("covr", Atom("data", new byte[8], Jpeg))))))];
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(mp4)!.Bytes);
+        Assert.Null(LocalFileArt.Embedded(mp4[..^2]));
+        byte[] huge = [.. Atom("ftyp", "M4A "u8.ToArray()), .. Be32(1), .. "moov"u8, .. new byte[] { 0x7f, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff }];
+        Assert.Null(LocalFileArt.Embedded(huge));
+    }
+
+    [Fact]
+    public void TheFirstFoundFileWithAPictureIsUsedAndCloudFoldersAreSkipped()
+    {
+        var home = Directory.CreateTempSubdirectory("pb-localart-").FullName;
+        try
+        {
+            var cloud = Path.Combine(home, "Library", "Mobile Documents", "com~apple~CloudDocs");
+            Directory.CreateDirectory(cloud);
+            var inCloud = Path.Combine(cloud, "c.mp3"); File.WriteAllBytes(inCloud, Id3(3, Frame(3, "APIC", Apic(0, 3, Png))));
+            var none = Path.Combine(home, "a.mp3"); File.WriteAllBytes(none, Id3(3));
+            var with = Path.Combine(home, "b.mp3"); File.WriteAllBytes(with, Id3(3, Frame(3, "APIC", Apic(0, 3, Jpeg))));
+            string? asked = null;
+            var art = LocalFileArt.Find("505", "Arctic Monkeys", "", CancellationToken.None,
+                (q, _) => { asked = q; return [inCloud, Path.Combine(home, "missing.mp3"), none, with]; }, home);
+            Assert.Equal(Jpeg, art!.Bytes);
+            Assert.Contains("505", asked);
+            Assert.Null(LocalFileArt.Find("", "x", "y", CancellationToken.None, (_, _) => throw new InvalidOperationException("not asked"), home));
+            Assert.True(LocalFileArt.InCloudFolder(Path.Combine(home, "Library", "CloudStorage", "Dropbox", "x.mp3"), home));
+            Assert.False(LocalFileArt.InCloudFolder(Path.Combine(home, "Music", "x.mp3"), home));
+        }
+        finally { Directory.Delete(home, true); }
+    }
+
+    [Fact]
+    public void ALookupPastItsDeadlineGivesUp()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.Throws<OperationCanceledException>(() => LocalFileArt.Find("505", "", "", cts.Token, (_, _) => ["/nonexistent.mp3"], "/tmp"));
+    }
+
+    private static MediaMonitor Monitor(Func<string, string, AlbumArt?> find, Action? asked = null) => new(NullLogger<MediaMonitor>.Instance)
+    {
+        AppPosition = _ => 0,
+        LocalArtWanted = () => true,
+        FindLocalArt = (title, artist, _, _) => { asked?.Invoke(); return find(title, artist); },
+    };
+
+    /// <summary>A reading of the stream, then one after the background lookup it started is done.</summary>
+    private static async Task<MediaSnapshot> ReadSettled(MediaMonitor monitor, string json, DateTimeOffset at)
+    {
+        monitor.ReadMacSystemMedia(json, at);
+        if (monitor.LocalArtLookup is { } lookup) await lookup.WaitAsync(TimeSpan.FromSeconds(5));
+        return monitor.ReadMacSystemMedia(json, at).Item1!;
+    }
+
+    private const string Local505 = """{"title":"505","artist":"Arctic Monkeys","album":"Mix","bundleIdentifier":"com.spotify.client","duration":200,"elapsedTime":0,"playbackRate":1,"playing":true}""";
+
+    [Fact]
+    public async Task SpotifyWithoutArtworkShowsTheLocalFilesCoverOncePerTrack()
     {
         var asked = 0;
-        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
-        {
-            AppPosition = _ => 0,
-            FindLocalArt = (title, artist, _) => { asked++; return title == "505" && artist == "Arctic Monkeys" ? new AlbumArt(Jpeg, "image/jpeg") : null; },
-        };
-        const string json = """{"title":"505","artist":"Arctic Monkeys","album":"Mix","bundleIdentifier":"com.spotify.client","duration":200,"elapsedTime":0,"playbackRate":1,"playing":true}""";
+        var monitor = Monitor((title, artist) => title == "505" && artist == "Arctic Monkeys" ? new AlbumArt(Jpeg, "image/jpeg") : null, () => asked++);
         var now = DateTimeOffset.UtcNow;
-        var first = monitor.ReadMacSystemMedia(json, now).Item1!;
-        var again = monitor.ReadMacSystemMedia(json, now.AddSeconds(30)).Item1!;
+        Assert.Equal(0, monitor.ReadMacSystemMedia(Local505, now).Item1!.ArtId); // a streamed song's cover may still come
+        Assert.Null(monitor.LocalArtLookup);
+        var first = await ReadSettled(monitor, Local505, now.AddSeconds(3));
+        var again = monitor.ReadMacSystemMedia(Local505, now.AddSeconds(30)).Item1!;
         Assert.NotEqual(0, first.ArtId);
         Assert.Equal(first.ArtId, again.ArtId); // the same cover: the phone does not load it again
         Assert.Equal(Jpeg, monitor.Art!.Bytes);
         Assert.Equal(1, asked);
 
         // another song without a local file: no cover, and not the previous one's
-        var other = monitor.ReadMacSystemMedia(json.Replace("505", "Other"), now.AddSeconds(31)).Item1!;
+        var other = await ReadSettled(monitor, Local505.Replace("505", "Other"), now.AddSeconds(31));
         Assert.Equal(0, other.ArtId);
+        await ReadSettled(monitor, Local505.Replace("505", "Other"), now.AddSeconds(35));
         Assert.Null(monitor.Art);
     }
 
     [Fact]
-    public void ANewTitleShownWithTheOldArtistForAMomentStillGetsItsCover()
+    public void AStreamedSongWhoseCoverComesWithinTheGraceIsNeverSearchedFor()
     {
-        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
-        {
-            AppPosition = _ => 0,
-            FindLocalArt = (title, artist, _) => title == "Blame" && artist == "Calvin Harris" ? new AlbumArt(Jpeg, "image/jpeg") : null,
-        };
-        const string json = """{"title":"Blame","artist":"Arctic Monkeys","album":"Mix","bundleIdentifier":"com.spotify.client","duration":200,"elapsedTime":0,"playbackRate":1,"playing":true}""";
+        var asked = 0;
+        var monitor = Monitor((_, _) => new AlbumArt(Jpeg, "image/jpeg"), () => asked++);
         var now = DateTimeOffset.UtcNow;
-        Assert.Equal(0, monitor.ReadMacSystemMedia(json, now).Item1!.ArtId);
-        Assert.NotEqual(0, monitor.ReadMacSystemMedia(json.Replace("Arctic Monkeys", "Calvin Harris"), now.AddSeconds(1)).Item1!.ArtId);
+        monitor.ReadMacSystemMedia(Local505, now);
+        var withArt = monitor.ReadMacSystemMedia(Local505.Replace("\"playing\":true", "\"playing\":true,\"artworkData\":\"" + Convert.ToBase64String(Png) + "\""), now.AddSeconds(1)).Item1!;
+        Assert.Equal(Png, monitor.Art!.Bytes);
+        Assert.NotEqual(0, withArt.ArtId);
+        Assert.Equal(0, asked);
+    }
+
+    [Fact]
+    public async Task WithTheOptionOffNothingIsSearched()
+    {
+        var asked = 0;
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance) { AppPosition = _ => 0, FindLocalArt = (_, _, _, _) => { asked++; return null; } };
+        var now = DateTimeOffset.UtcNow;
+        monitor.ReadMacSystemMedia(Local505, now);
+        await ReadSettled(monitor, Local505, now.AddSeconds(5));
+        Assert.Equal(0, asked);
+        Assert.Null(monitor.LocalArtLookup);
+    }
+
+    [Fact]
+    public void TheOptionIsReadFromANowPlayingWidgetOnAnEnabledPage()
+    {
+        if (!OperatingSystem.IsMacOS()) return; // the lookup is macOS only
+        AgentConfig Config(bool on, bool enabled) => new()
+        {
+            Pages = [new PageConfig { Id = "p", Enabled = enabled, Widgets = [new WidgetConfig { Id = "m", Type = "media", Options = new() { ["localFileArt"] = System.Text.Json.JsonSerializer.SerializeToElement(on) } }] }],
+        };
+        Assert.True(MediaMonitor.LocalArtWantedBy(Config(true, true)));
+        Assert.False(MediaMonitor.LocalArtWantedBy(Config(false, true)));
+        Assert.False(MediaMonitor.LocalArtWantedBy(Config(true, false)));
+        Assert.False(MediaMonitor.LocalArtWantedBy(null));
+    }
+
+    [Fact]
+    public async Task ANewTitleShownWithTheOldArtistForAMomentStillGetsItsCover()
+    {
+        var monitor = Monitor((title, artist) => title == "Blame" && artist == "Calvin Harris" ? new AlbumArt(Jpeg, "image/jpeg") : null);
+        var mixed = Local505.Replace("505", "Blame");
+        var now = DateTimeOffset.UtcNow;
+        monitor.ReadMacSystemMedia(mixed, now);
+        Assert.Equal(0, (await ReadSettled(monitor, mixed, now.AddSeconds(3))).ArtId);
+        var right = mixed.Replace("Arctic Monkeys", "Calvin Harris");
+        monitor.ReadMacSystemMedia(right, now.AddSeconds(4));
+        Assert.NotEqual(0, (await ReadSettled(monitor, right, now.AddSeconds(7))).ArtId);
     }
 
     [Fact]
@@ -150,28 +303,34 @@ public sealed class LocalFileArtTests
     {
         if (!OperatingSystem.IsMacOS()) return; // the AppleScript reader is macOS only
         var title = "505";
-        using var polled = new SemaphoreSlim(0);
         var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
         {
             ActivePollInterval = TimeSpan.FromMilliseconds(20),
             IdlePollInterval = TimeSpan.FromMilliseconds(20),
+            LocalArtWanted = () => true,
             // Spotify through AppleScript: no artwork url for a local file
-            ReadPlatform = () => { polled.Release(); return (new MediaSnapshot("Spotify", Volatile.Read(ref title), "A", "B", true, 0, 1000, 0, true), ""); },
-            FindLocalArt = (t, _, _) => t == "505" ? new AlbumArt(Jpeg, "image/jpeg") : t == "Blame" ? new AlbumArt(Png, "image/png") : null,
+            ReadPlatform = () => (new MediaSnapshot("Spotify", Volatile.Read(ref title), "A", "B", true, 0, 1000, 0, true), ""),
+            FindLocalArt = (t, _, _, _) => t == "505" ? new AlbumArt(Jpeg, "image/jpeg") : t == "Blame" ? new AlbumArt(Png, "image/png") : null,
         };
-        async Task<AlbumArt?> ArtAfterReading()
+        // the published reading of this title, with this cover: not a count of polls (a poll may not have published yet)
+        async Task WaitFor(string expected, byte[]? cover)
         {
-            for (var i = 0; i < 3; i++) Assert.True(await polled.WaitAsync(TimeSpan.FromSeconds(5)));
-            return monitor.Art;
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < until)
+            {
+                if (monitor.Snapshot() is { } s && s.Title == expected && (cover is null ? monitor.Art is null : monitor.Art?.Bytes.SequenceEqual(cover) == true)) return;
+                await Task.Delay(10);
+            }
+            Assert.Fail($"no reading of {expected} with the expected cover");
         }
         await monitor.StartAsync(CancellationToken.None);
         try
         {
-            Assert.Equal(Jpeg, (await ArtAfterReading())!.Bytes);
+            await WaitFor("505", Jpeg);
             Volatile.Write(ref title, "Blame"); // the next song, also without an url
-            Assert.Equal(Png, (await ArtAfterReading())!.Bytes);
+            await WaitFor("Blame", Png);
             Volatile.Write(ref title, "No file");
-            Assert.Null(await ArtAfterReading());
+            await WaitFor("No file", null);
         }
         finally { await monitor.StopAsync(CancellationToken.None); }
     }
@@ -180,13 +339,10 @@ public sealed class LocalFileArtTests
     public void OnlySpotifyWithoutArtworkLooksForALocalFile()
     {
         var asked = 0;
-        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
-        {
-            AppPosition = _ => 0,
-            FindLocalArt = (_, _, _) => { asked++; return new AlbumArt(Jpeg, "image/jpeg"); },
-        };
+        var monitor = Monitor((_, _) => new AlbumArt(Jpeg, "image/jpeg"), () => asked++);
         var now = DateTimeOffset.UtcNow;
         monitor.ReadMacSystemMedia("""{"title":"T","bundleIdentifier":"com.apple.Safari","duration":200,"elapsedTime":0,"playbackRate":1}""", now);
+        monitor.ReadMacSystemMedia("""{"title":"T","bundleIdentifier":"com.apple.Safari","duration":200,"elapsedTime":0,"playbackRate":1}""", now.AddSeconds(5));
         var published = Convert.ToBase64String(Png);
         var withArt = monitor.ReadMacSystemMedia("""{"title":"U","bundleIdentifier":"com.spotify.client","duration":200,"elapsedTime":0,"playbackRate":1,"artworkData":"%"}""".Replace("%", published), now);
         Assert.Equal(0, asked);

@@ -1,35 +1,49 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Text;
 
 namespace PhoneBox.Agent;
 
 /// <summary>
 /// macOS: the cover embedded in a local music file, for a player that publishes no artwork for it (Spotify playing a
-/// file from "Local Files": checked, neither its "artwork url" nor Now Playing has one). The file is found with Spotlight
-/// by the title, artist and album the player shows, in the user's home only, and its picture is read from the tags
-/// (ID3v2 in MP3, the covr atom in MP4/M4A, a PICTURE block in FLAC). Nothing is written and no tool decodes the audio.
+/// file from "Local Files": checked, neither its "artwork url" nor Now Playing has one). Only while a Now playing widget
+/// on an enabled page has its "Cover from your music files" option on. The file is found with Spotlight by the title,
+/// artist and album the player shows, in the user's home only (not in iCloud Drive or other cloud folders, where opening
+/// an evicted file downloads it), and its picture is read from the tags: ID3v2 in MP3, the covr atom in MP4/M4A, a
+/// PICTURE block in FLAC. Only the tag is read (the headers of the others), never the audio, and nothing is written.
 /// </summary>
 internal static class LocalFileArt
 {
-    /// <summary>Files larger than this are not read: a cover sits in the first megabytes, an MP4's moov may be anywhere.</summary>
-    internal const long MaxFileBytes = 200L * 1024 * 1024;
-    private const int MaxPictureBytes = 8_000_000;
+    /// <summary>An ID3 tag larger than this is not read: covers sit in the first megabytes.</summary>
+    internal const int MaxTagBytes = 16 * 1024 * 1024;
+    private const int Candidates = 5;
 
-    /// <summary>The cover of the first audio file in the home folder with these tags, or null.</summary>
-    internal static AlbumArt? Find(string title, string artist, string album, Func<string, IReadOnlyList<string>>? search = null)
+    /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it.</summary>
+    internal static readonly string[] CloudFolders = ["Library/Mobile Documents", "Library/CloudStorage"];
+
+    /// <summary>The cover of the first audio file in the home folder with these tags, or null; gives up when <paramref name="ct"/> ends.</summary>
+    internal static AlbumArt? Find(string title, string artist, string album, CancellationToken ct,
+        Func<string, CancellationToken, IReadOnlyList<string>>? search = null, string? home = null)
     {
         if (string.IsNullOrWhiteSpace(title)) return null;
-        foreach (var path in (search ?? Spotlight)(Query(title, artist, album)).Take(5))
+        home ??= Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var path in (search ?? Spotlight)(Query(title, artist, album), ct).Where(p => !InCloudFolder(p, home)).Take(Candidates))
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                var info = new FileInfo(path);
-                if (!info.Exists || info.Length > MaxFileBytes) continue;
-                if (Embedded(File.ReadAllBytes(path)) is { } art) return art;
+                using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1);
+                if (Embedded(file, ct) is { } art) return art;
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         return null;
+    }
+
+    internal static bool InCloudFolder(string path, string home)
+    {
+        var full = Path.GetFullPath(path);
+        return CloudFolders.Any(f => full.StartsWith(Path.Combine(home, f) + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>A Spotlight query for audio with exactly these tags (case-insensitive); an empty tag is not asked for.</summary>
@@ -46,71 +60,116 @@ internal static class LocalFileArt
     private static string Escape(string value) =>
         value.Trim().Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("*", "\\*");
 
-    private static IReadOnlyList<string> Spotlight(string query)
+    private static IReadOnlyList<string> Spotlight(string query, CancellationToken ct)
     {
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var output = Sh.RunWithTimeout(3000, "mdfind", "-onlyin", home, query);
-        return output?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [];
+        var psi = new ProcessStartInfo("mdfind") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (var a in new[] { "-onlyin", home, query }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi);
+        if (p is null) return [];
+        using var stop = ct.Register(() => { try { p.Kill(); } catch { } });
+        var output = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        ct.ThrowIfCancellationRequested();
+        return output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
+    /// <summary>The embedded picture of an MP3, M4A or FLAC file in memory (the front cover when there are several), or null.</summary>
+    internal static AlbumArt? Embedded(byte[] file) => Embedded(new MemoryStream(file, false), CancellationToken.None);
+
     /// <summary>The embedded picture of an MP3, M4A or FLAC file (the front cover when there are several), or null.</summary>
-    internal static AlbumArt? Embedded(byte[] file)
+    internal static AlbumArt? Embedded(Stream file, CancellationToken ct)
     {
         try
         {
-            var picture = file.AsSpan().StartsWith("ID3"u8) ? Id3(file)
-                : file.AsSpan().StartsWith("fLaC"u8) ? Flac(file)
-                : file.Length >= 8 && file.AsSpan(4, 4).SequenceEqual("ftyp"u8) ? Mp4(file)
+            Span<byte> head = stackalloc byte[10];
+            if (!Read(file, head)) return null;
+            var picture = head.StartsWith("ID3"u8) ? Id3(file, head)
+                : head.StartsWith("fLaC"u8) ? Flac(file, ct)
+                : head[4..8].SequenceEqual("ftyp"u8) ? Mp4(file, ct)
                 : null;
-            return picture is null ? null : Image(picture);
+            return picture is not null && MediaMonitor.SniffImageMime(picture) is { } mime ? new AlbumArt(picture, mime) : null;
         }
-        catch (ArgumentException) { return null; } // a length that runs past the end: a damaged tag
+        catch (EndOfStreamException) { return null; } // a tag that runs past the end of the file
     }
 
-    /// <summary>JPEG or PNG by their bytes, whatever the tag claims.</summary>
-    private static AlbumArt? Image(byte[] b)
+    /// <summary>Fills <paramref name="buffer"/> from the stream; false at its end.</summary>
+    private static bool Read(Stream s, Span<byte> buffer)
     {
-        if (b.Length == 0 || b.Length > MaxPictureBytes) return null;
-        if (b.Length >= 3 && b[0] == 0xff && b[1] == 0xd8 && b[2] == 0xff) return new(b, "image/jpeg");
-        if (b.Length >= 8 && b.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a })) return new(b, "image/png");
-        return null;
+        try { s.ReadExactly(buffer); return true; }
+        catch (EndOfStreamException) { return false; }
+    }
+
+    /// <summary><paramref name="count"/> bytes from here, or null when they are more than <paramref name="limit"/> or past the end.</summary>
+    private static byte[]? ReadBlock(Stream s, long count, long limit)
+    {
+        if (count <= 0 || count > limit || s.Length - s.Position < count) return null;
+        var b = new byte[count];
+        return Read(s, b) ? b : null;
     }
 
     private static int SyncSafe(ReadOnlySpan<byte> b) => (b[0] & 0x7f) << 21 | (b[1] & 0x7f) << 14 | (b[2] & 0x7f) << 7 | (b[3] & 0x7f);
 
-    private static byte[]? Id3(byte[] file)
+    // ---------------------------------------------------------------- ID3v2 (2.2, 2.3, 2.4)
+
+    private static byte[]? Id3(Stream file, ReadOnlySpan<byte> header)
     {
-        if (file.Length < 10) return null;
-        int version = file[3], flags = file[5];
-        var end = Math.Min(file.Length, 10 + SyncSafe(file.AsSpan(6, 4)));
-        var tag = file.AsSpan(10, end - 10).ToArray();
-        // unsynchronisation of the whole tag (v2.2/v2.3): FF 00 is FF
+        int version = header[3], flags = header[5];
+        if (version is < 2 or > 4) return null;
+        var size = SyncSafe(header[6..10]);
+        if (size > MaxTagBytes) return null;
+        var tag = ReadBlock(file, Math.Min(size, file.Length - file.Position), MaxTagBytes);
+        if (tag is null) return null;
+        // unsynchronisation of the whole tag (v2.2/v2.3): FF 00 is FF; in v2.4 each frame says it on its own
         if ((flags & 0x80) != 0 && version < 4) tag = Resync(tag);
-        var pos = 0;
+        long pos = 0;
         if ((flags & 0x40) != 0 && version >= 3 && tag.Length >= 4) // an extended header
-            pos = version == 4 ? SyncSafe(tag.AsSpan(0, 4)) : 4 + BinaryPrimitives.ReadInt32BigEndian(tag.AsSpan(0, 4));
+            pos = version == 4 ? SyncSafe(tag.AsSpan(0, 4)) : 4L + BinaryPrimitives.ReadUInt32BigEndian(tag.AsSpan(0, 4));
         byte[]? first = null;
-        var header = version == 2 ? 6 : 10;
-        while (pos >= 0 && pos + header <= tag.Length && tag[pos] != 0)
+        var frameHeader = version == 2 ? 6 : 10;
+        while (pos + frameHeader <= tag.Length && tag[pos] != 0)
         {
-            var id = Encoding.ASCII.GetString(tag, pos, version == 2 ? 3 : 4);
-            var size = version switch
+            var at = (int)pos;
+            var id = Encoding.ASCII.GetString(tag, at, version == 2 ? 3 : 4);
+            long frameSize = version switch
             {
-                2 => tag[pos + 3] << 16 | tag[pos + 4] << 8 | tag[pos + 5],
-                4 => SyncSafe(tag.AsSpan(pos + 4, 4)),
-                _ => BinaryPrimitives.ReadInt32BigEndian(tag.AsSpan(pos + 4, 4)),
+                2 => tag[at + 3] << 16 | tag[at + 4] << 8 | tag[at + 5],
+                4 => SyncSafe(tag.AsSpan(at + 4, 4)),
+                _ => BinaryPrimitives.ReadUInt32BigEndian(tag.AsSpan(at + 4, 4)),
             };
-            if (size <= 0 || pos + header + size > tag.Length) break;
-            var body = tag.AsSpan(pos + header, size);
-            if (version == 4 && (tag[pos + 9] & 0x02) != 0) body = Resync(body.ToArray()); // this frame alone is unsynchronised
-            if (id is "APIC" or "PIC" && ApicPicture(body, version == 2) is var (type, data))
+            if (frameSize <= 0 || pos + frameHeader + frameSize > tag.Length) break; // an oversize length: the rest is not frames
+            if (id is "APIC" or "PIC" && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
+                && ApicPicture(body, version == 2) is var (type, data))
             {
                 if (type == 3) return data; // the front cover
                 first ??= data;
             }
-            pos += header + size;
+            pos += frameHeader + frameSize;
         }
         return first;
+    }
+
+    /// <summary>
+    /// A frame's content without what its format flags put before it (a group id; in v2.4 also a data length), undone when
+    /// v2.4 unsynchronised it; null for a compressed or encrypted frame, which is not read.
+    /// </summary>
+    private static byte[]? FrameBody(ReadOnlySpan<byte> body, int version, byte format)
+    {
+        var skip = 0;
+        if (version == 3)
+        {
+            if ((format & 0xc0) != 0) return null; // compressed, encrypted
+            if ((format & 0x20) != 0) skip = 1;    // grouping identity
+        }
+        else if (version == 4)
+        {
+            if ((format & 0x0c) != 0) return null; // compressed, encrypted
+            if ((format & 0x40) != 0) skip += 1;   // grouping identity
+            if ((format & 0x01) != 0) skip += 4;   // data length indicator
+        }
+        if (skip >= body.Length) return null;
+        var content = body[skip..].ToArray();
+        return version == 4 && (format & 0x02) != 0 ? Resync(content) : content;
     }
 
     private static byte[] Resync(byte[] b)
@@ -140,67 +199,92 @@ internal static class LocalFileArt
             p += 2;
             if (done) break;
         }
-        return p < f.Length ? (type, f[p..].ToArray()) : null;
+        var length = f.Length - p;
+        return length > 0 && length <= MediaMonitor.MaxArtBytes ? (type, f[p..].ToArray()) : null;
     }
 
-    private static byte[]? Flac(byte[] file)
+    // ---------------------------------------------------------------- FLAC
+
+    private static byte[]? Flac(Stream file, CancellationToken ct)
     {
-        var pos = 4;
+        file.Position = 4;
         byte[]? first = null;
-        while (pos + 4 <= file.Length)
+        Span<byte> header = stackalloc byte[4];
+        while (Read(file, header))
         {
-            var last = (file[pos] & 0x80) != 0;
-            var type = file[pos] & 0x7f;
-            var length = file[pos + 1] << 16 | file[pos + 2] << 8 | file[pos + 3];
-            pos += 4;
-            if (pos + length > file.Length) break;
-            if (type == 6) // PICTURE
+            ct.ThrowIfCancellationRequested();
+            var last = (header[0] & 0x80) != 0;
+            var type = header[0] & 0x7f;
+            long length = header[1] << 16 | header[2] << 8 | header[3];
+            var next = file.Position + length;
+            if (next > file.Length) break;
+            // PICTURE: its fields, then the picture; the 24-bit length keeps it under 16 MB
+            if (type == 6 && ReadBlock(file, length, 16 * 1024 * 1024) is { } block && FlacPicture(block) is var (kind, data))
             {
-                var b = file.AsSpan(pos, length);
-                var kind = BinaryPrimitives.ReadInt32BigEndian(b);
-                var q = 4;
-                var mime = BinaryPrimitives.ReadInt32BigEndian(b[q..]); q += 4 + mime;
-                var desc = BinaryPrimitives.ReadInt32BigEndian(b[q..]); q += 4 + desc + 16;
-                var size = BinaryPrimitives.ReadInt32BigEndian(b[q..]); q += 4;
-                if (size > 0 && q + size <= b.Length)
-                {
-                    var data = b.Slice(q, size).ToArray();
-                    if (kind == 3) return data;
-                    first ??= data;
-                }
+                if (kind == 3) return data;
+                first ??= data;
             }
-            pos += length;
             if (last) break;
+            file.Position = next;
         }
         return first;
     }
 
-    /// <summary>moov › udta › meta › ilst › covr › data (the first picture).</summary>
-    private static byte[]? Mp4(byte[] file)
+    private static (uint Type, byte[] Data)? FlacPicture(byte[] b)
     {
-        var span = (Start: 0, End: file.Length);
+        long q = 0;
+        uint U32() { if (q + 4 > b.Length) throw new EndOfStreamException(); var v = BinaryPrimitives.ReadUInt32BigEndian(b.AsSpan((int)q, 4)); q += 4; return v; }
+        var kind = U32();
+        var mime = U32();
+        q += mime;                    // the MIME type
+        var description = U32();
+        q += description + 16L;       // the description, then width, height, depth and colours
+        var size = U32();
+        return size > 0 && size <= MediaMonitor.MaxArtBytes && q + size <= b.Length ? (kind, b.AsSpan((int)q, (int)size).ToArray()) : null;
+    }
+
+    // ---------------------------------------------------------------- MP4 / M4A
+
+    /// <summary>moov › udta › meta › ilst › covr › data (the first picture), walking the atom headers only.</summary>
+    private static byte[]? Mp4(Stream file, CancellationToken ct)
+    {
+        var span = (Start: 0L, End: file.Length);
         foreach (var name in new[] { "moov", "udta", "meta", "ilst", "covr", "data" })
         {
+            ct.ThrowIfCancellationRequested();
             if (Atom(file, span.Start, span.End, name) is not { } found) return null;
             span = found;
             if (name == "meta") span.Start += 4; // version and flags before its children
         }
         // data: type and locale, then the picture
-        return span.End - span.Start > 8 ? file[(span.Start + 8)..span.End] : null;
+        if (span.End - span.Start <= 8) return null;
+        file.Position = span.Start + 8;
+        return ReadBlock(file, span.End - span.Start - 8, MediaMonitor.MaxArtBytes);
     }
 
-    private static (int Start, int End)? Atom(byte[] file, int start, int end, string name)
+    private static (long Start, long End)? Atom(Stream file, long start, long end, string name)
     {
+        Span<byte> header = stackalloc byte[16];
+        var wanted = Encoding.ASCII.GetBytes(name);
         var pos = start;
         while (pos + 8 <= end)
         {
-            long size = BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(pos, 4));
-            var header = 8;
-            if (size == 1 && pos + 16 <= end) { size = (long)BinaryPrimitives.ReadUInt64BigEndian(file.AsSpan(pos + 8, 8)); header = 16; }
+            file.Position = pos;
+            if (!Read(file, header[..8])) return null;
+            long size = BinaryPrimitives.ReadUInt32BigEndian(header);
+            var headerSize = 8;
+            if (size == 1)
+            {
+                if (pos + 16 > end || !Read(file, header[8..16])) return null;
+                var large = BinaryPrimitives.ReadUInt64BigEndian(header[8..16]);
+                if (large > long.MaxValue) return null;
+                size = (long)large;
+                headerSize = 16;
+            }
             else if (size == 0) size = end - pos;
-            if (size < header || pos + size > end) return null;
-            if (file.AsSpan(pos + 4, 4).SequenceEqual(Encoding.ASCII.GetBytes(name))) return (pos + header, (int)(pos + size));
-            pos += (int)size;
+            if (size < headerSize || size > end - pos) return null; // a truncated file
+            if (header[4..8].SequenceEqual(wanted)) return (pos + headerSize, pos + size);
+            pos += size;
         }
         return null;
     }
