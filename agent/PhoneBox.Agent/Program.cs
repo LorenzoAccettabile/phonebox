@@ -143,6 +143,8 @@ if (OperatingSystem.IsMacOS())
     builder.Services.AddSingleton(sp => new NotificationBridge(sp.GetRequiredService<IMacNotifier>(), sp.GetRequiredService<ConfigStore>(),
         sp.GetService<ClipboardBridge>(), () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), sp.GetRequiredService<ILogger<NotificationBridge>>()));
     builder.Services.AddHostedService(sp => sp.GetRequiredService<NotificationBridge>());
+    // this Mac's own calendars (Calendar app), read by a small helper app the agent builds on first use
+    builder.Services.AddSingleton<IMacCalendars>(_ => MacCalendars.Create(Path.Combine(configDir, "calendar-reader")));
 }
 #endif
 #if !WINDOWS
@@ -182,8 +184,6 @@ AddMonitor<AdbReverse>(builder.Services);
 AddMonitor<SessionLockMonitor>(builder.Services);
 AddMonitor<UpdateService>(builder.Services);
 AddMonitor<PrivacyMonitor>(builder.Services);
-// this Mac's own calendars (Calendar app), read by a small helper app the agent builds on first use
-builder.Services.AddSingleton(_ => MacCalendars.Create(Path.Combine(configDir, "calendar-reader")));
 AddMonitor<CalendarMonitor>(builder.Services);
 AddMonitor<DockerMonitor>(builder.Services);
 AddMonitor<ObsMonitor>(builder.Services);
@@ -910,7 +910,8 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 app.MapGet("/api/calendar", (CalendarMonitor cal) => Results.Json(cal.Snapshot()));
 // The calendars of this Mac, for Settings › Calendars: the click that lists them may let macOS ask for access. Local only (not on
 // the Wi-Fi allow-list): the phone never sees calendar names it was not given.
-app.MapPost("/api/calendars/mac", async (MacCalendars mac, CancellationToken ct) => Results.Json(await mac.ListAsync(ask: true, ct)));
+app.MapPost("/api/calendars/mac", async (IServiceProvider services, CancellationToken ct) =>
+    Results.Json(services.GetService<IMacCalendars>() is { } mac ? await mac.ListAsync(ask: true, ct) : MacCalendarSource.NotHere));
 
 // Headlines for the Feeds widget; the feed and article addresses stay here, the phone opens an article by its id.
 app.MapGet("/api/feeds", (FeedMonitor feeds) =>

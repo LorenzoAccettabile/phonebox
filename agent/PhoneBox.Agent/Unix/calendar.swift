@@ -11,17 +11,21 @@ import Foundation
 //   PhoneBoxCalendar --events FROM TO --out FILE --result FILE [ID ...]
 //                                  writes the events between FROM and TO (Unix milliseconds) of the calendars named by ID:
 //                                  [{"calendar","title","start","end","allDay","location"}]
-// FILE gets the exit code, because `open` does not pass it on.
+// FILE gets the exit code, because `open` does not pass it on, and FILE.pid this program's process id as it starts.
 // Exit codes: 0 done, 2 bad arguments, 3 not allowed, 5 no answer yet (the question is still open), 6 the file could not be written.
 // Nothing is changed in the calendars: the program only reads them.
 
-let store = EKEventStore()
 let arguments = CommandLine.arguments
 
 func value(after flag: String) -> String? {
     guard let index = arguments.firstIndex(of: flag), index + 1 < arguments.count else { return nil }
     return arguments[index + 1]
 }
+
+// the agent ends this program by this id when it stops waiting for it (`open` is only the launcher)
+if let file = value(after: "--result") { try? "\(getpid())".write(toFile: file + ".pid", atomically: true, encoding: .utf8) }
+
+let store = EKEventStore()
 
 func finish(_ status: Int32) -> Never {
     if let file = value(after: "--result") { try? "\(status)".write(toFile: file, atomically: true, encoding: .utf8) }
@@ -55,7 +59,11 @@ func hex(_ color: CGColor?) -> String? {
 func floatingDay(_ date: Date, addingDays days: Int = 0) -> Int64 {
     var utc = Calendar(identifier: .gregorian)
     utc.timeZone = TimeZone(identifier: "UTC")!
-    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    // the date in this Mac's time zone, read in the Gregorian calendar: Calendar.current can be Buddhist or Japanese, whose years
+    // are not the Gregorian ones
+    var local = Calendar(identifier: .gregorian)
+    local.timeZone = TimeZone.current
+    let parts = local.dateComponents([.year, .month, .day], from: date)
     let day = utc.date(byAdding: .day, value: days, to: utc.date(from: parts) ?? date) ?? date
     return Int64(day.timeIntervalSince1970 * 1000)
 }

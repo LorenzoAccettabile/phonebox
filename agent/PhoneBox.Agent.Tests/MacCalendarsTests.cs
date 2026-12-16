@@ -53,11 +53,11 @@ public sealed class MacCalendarsTests : IDisposable
     [Fact]
     public void OnlyMacCalendarAddressesNameACalendar()
     {
-        Assert.Equal("ABC-1", MacCalendars.IdOf("mac-calendar:ABC-1"));
-        Assert.Equal("ABC-1", MacCalendars.IdOf("  MAC-CALENDAR: ABC-1 "));
-        Assert.Null(MacCalendars.IdOf("mac-calendar:"));
-        Assert.Null(MacCalendars.IdOf("https://example.com/mac-calendar:x.ics"));
-        Assert.Null(MacCalendars.IdOf(null));
+        Assert.Equal("ABC-1", MacCalendarSource.IdOf("mac-calendar:ABC-1"));
+        Assert.Equal("ABC-1", MacCalendarSource.IdOf("  MAC-CALENDAR: ABC-1 "));
+        Assert.Null(MacCalendarSource.IdOf("mac-calendar:"));
+        Assert.Null(MacCalendarSource.IdOf("https://example.com/mac-calendar:x.ics"));
+        Assert.Null(MacCalendarSource.IdOf(null));
     }
 
     [Fact]
@@ -177,5 +177,42 @@ public sealed class MacCalendarsTests : IDisposable
     {
         for (var i = 0; i < 200 && !condition(); i++) await Task.Delay(25);
         Assert.True(condition());
+    }
+
+    [Fact]
+    public async Task EachAuthorizationHasItsOwnResultFile()
+    {
+        _access = 5;
+        await Reader().ListAsync(ask: true, CancellationToken.None);
+        _access = 5;
+        await Reader().ListAsync(ask: true, CancellationToken.None);
+        var files = _calls.Where(c => c.File == "/usr/bin/open" && c.Args.Contains("--authorize")).Select(c => After(c.Args, "--result")).ToList();
+        Assert.Equal(2, files.Count);
+        Assert.NotEqual(files[0], files[1]);
+        Assert.Empty(Directory.GetFiles(_dir, "*.result"));
+    }
+
+    [Fact]
+    public async Task AReadThatTimesOutEndsTheReaderItself()
+    {
+        var killed = new List<int>();
+        Task<(int, string)> Hung(string file, IReadOnlyList<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
+        {
+            if (file != "/usr/bin/open") return Run(file, args, stdin, timeout, ct);
+            File.WriteAllText(After(args, "--result") + ".pid", "4242"); // as the reader writes it when it starts
+            throw new TimeoutException("open timed out");
+        }
+        var reader = new MacCalendars(_dir, Hung, () => _swiftc, () => "// swift", () => [1, 2, 3], true, killed.Add);
+        await Assert.ThrowsAsync<TimeoutException>(() => reader.ListAsync(ask: false, CancellationToken.None));
+        Assert.Equal([4242], killed);
+        Assert.Empty(Directory.GetFiles(_dir, "*.pid"));
+        Assert.Empty(Directory.GetFiles(_dir, "*.json"));
+    }
+
+    [Fact]
+    public void ElsewhereTheSettingsPageIsToldOnlyOnMacOS()
+    {
+        Assert.Equal(MacCalendarSource.Unavailable, MacCalendarSource.NotHere.State);
+        Assert.Empty(MacCalendarSource.NotHere.Calendars);
     }
 }

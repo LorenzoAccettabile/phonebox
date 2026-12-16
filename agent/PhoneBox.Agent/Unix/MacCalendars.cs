@@ -6,15 +6,6 @@ using System.Text.Json.Serialization;
 
 namespace PhoneBox.Agent;
 
-/// <summary>A calendar of this Mac's Calendar app (any account added to macOS: iCloud, Google, Exchange, CalDAV).</summary>
-public sealed record MacCalendarInfo(string Id, string Title, string Account, string? Color);
-
-/// <summary>One event as the calendar reader writes it: an all-day event's times are midnight UTC of its days, as for iCalendar feeds.</summary>
-public sealed record MacCalendarEvent(string Calendar, string Title, long Start, long End, bool AllDay, string? Location);
-
-/// <summary>What the settings page shows when it lists this Mac's calendars.</summary>
-public sealed record MacCalendarList(string State, string? Why, IReadOnlyList<MacCalendarInfo> Calendars);
-
 /// <summary>
 /// Reads the calendars of this Mac through "PhoneBox Calendar.app", a small program the agent builds with Apple's Swift compiler the
 /// first time a calendar of this Mac is wanted (Xcode or the command line tools), as it builds the notifier. It reads the events
@@ -22,15 +13,13 @@ public sealed record MacCalendarList(string State, string? Why, IReadOnlyList<Ma
 /// Exchange calendar, say) reach the Agenda widget and the calendar rules too. Nothing is downloaded, and the calendars are only read.
 /// macOS asks the person once whether PhoneBox may read them; elsewhere there is nothing to read.
 /// </summary>
-public sealed class MacCalendars
+public sealed class MacCalendars : IMacCalendars
 {
     public const string AppName = "PhoneBox Calendar.app";
     public const string ExeName = "PhoneBoxCalendar";
     public const string BundleId = "net.oxog.phonebox.calendar";
-    /// <summary>A calendar source's address is "mac-calendar:" and the calendar's identifier.</summary>
-    public const string Scheme = "mac-calendar:";
-
-    public const string Allowed = "allowed", NotAllowed = "not-allowed", Undecided = "undecided", Unavailable = "unavailable";
+    public const string Allowed = MacCalendarSource.Allowed, NotAllowed = MacCalendarSource.NotAllowed,
+        Undecided = MacCalendarSource.Undecided, Unavailable = MacCalendarSource.Unavailable;
 
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan AuthorizeTimeout = TimeSpan.FromSeconds(180); // the person has to answer macOS's question
@@ -42,10 +31,13 @@ public sealed class MacCalendars
     private readonly Func<string?> _source;
     private readonly Func<byte[]?> _icon;
     private readonly bool _supported;
+    private readonly Action<int> _kill;
     private readonly SemaphoreSlim _build = new(1, 1);
 
-    internal MacCalendars(string dir, MacAppNotifier.Run run, Func<string?> swiftc, Func<string?> source, Func<byte[]?> icon, bool supported)
+    internal MacCalendars(string dir, MacAppNotifier.Run run, Func<string?> swiftc, Func<string?> source, Func<byte[]?> icon, bool supported,
+        Action<int>? kill = null)
     {
+        _kill = kill ?? KillHelper;
         _dir = dir;
         _run = run;
         _swiftc = swiftc;
@@ -56,11 +48,6 @@ public sealed class MacCalendars
 
     public static MacCalendars Create(string dir) =>
         new(dir, MacAppNotifier.RunTool, MacAppNotifier.FindSwiftc, EmbeddedSource, () => MacAppNotifier.EmbeddedInputs()?.Icon, OperatingSystem.IsMacOS());
-
-    public static bool IsMacSource(string? url) => url?.Trim().StartsWith(Scheme, StringComparison.OrdinalIgnoreCase) == true;
-
-    /// <summary>The calendar identifier of a "mac-calendar:" address, or null.</summary>
-    public static string? IdOf(string? url) => IsMacSource(url) && url!.Trim()[Scheme.Length..].Trim() is { Length: > 0 } id ? id : null;
 
     public static string InfoPlist(string version) => $"""
         <?xml version="1.0" encoding="UTF-8"?>
@@ -161,16 +148,45 @@ public sealed class MacCalendars
 
     private async Task<int> AuthorizeAsync(CancellationToken ct)
     {
-        var result = Path.Combine(_dir, "authorize.result");
+        // its own file, as for a read: two Settings tabs can ask at the same time
+        var result = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".result");
         try { return await LaunchAsync(["--authorize", "--result", result], result, AuthorizeTimeout, ct); }
         finally { File.Delete(result); }
     }
 
+    /// <summary>
+    /// Runs the program and waits for it. A run that is cancelled or takes too long ends the program as well: LaunchServices starts it
+    /// on its own, so killing <c>open</c> would leave it running (a macOS question still on screen, an answer written after the
+    /// caller has gone). The program writes its process id next to its result file as it starts, for that.
+    /// </summary>
     private async Task<int> LaunchAsync(string[] args, string result, TimeSpan timeout, CancellationToken ct)
     {
+        var pid = result + ".pid";
         File.Delete(result);
-        await _run("/usr/bin/open", ["-W", "-n", "-a", Path.Combine(_dir, AppName), "--args", .. args], null, timeout, ct);
-        return File.Exists(result) && int.TryParse((await File.ReadAllTextAsync(result, ct)).Trim(), out var exit) ? exit : -1;
+        File.Delete(pid);
+        try
+        {
+            await _run("/usr/bin/open", ["-W", "-n", "-a", Path.Combine(_dir, AppName), "--args", .. args], null, timeout, ct);
+            return File.Exists(result) && int.TryParse((await File.ReadAllTextAsync(result, ct)).Trim(), out var exit) ? exit : -1;
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or TimeoutException)
+        {
+            if (File.Exists(pid) && int.TryParse(File.ReadAllText(pid).Trim(), out var id)) _kill(id);
+            throw;
+        }
+        finally { File.Delete(pid); }
+    }
+
+    /// <summary>Ends the calendar reader with this process id, and nothing else: the id is checked against the program's path.</summary>
+    private void KillHelper(int pid)
+    {
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            var exe = Path.Combine(_dir, AppName, "Contents", "MacOS", ExeName);
+            if (process.MainModule?.FileName is { } path && Path.GetFullPath(path) == Path.GetFullPath(exe)) process.Kill();
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
     }
 
     private static string? EmbeddedSource()

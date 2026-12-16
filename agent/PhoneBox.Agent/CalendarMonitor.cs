@@ -20,12 +20,12 @@ public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long 
 /// <summary>
 /// Upcoming events from iCalendar (ICS) feeds — Google's "secret address in iCal format", Outlook's published
 /// calendar link, iCloud public calendars, any CalDAV server's export — and, on a Mac, from the calendars of this Mac's
-/// Calendar app ("mac-calendar:" addresses, read by <see cref="MacCalendars"/>). Fetched every 10 minutes; the URLs stay on
+/// Calendar app ("mac-calendar:" addresses, read by <see cref="IMacCalendars"/>). Fetched every 10 minutes; the URLs stay on
 /// this computer (they are secrets), the phone only gets the events of the next two weeks.
 /// Recurring events are expanded for the usual rules (daily / weekly / monthly / yearly, INTERVAL, COUNT, UNTIL,
 /// BYDAY, EXDATE, moved occurrences via RECURRENCE-ID).
 /// </summary>
-public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, MacCalendars? mac = null) : BackgroundService
+public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null) : BackgroundService
 {
     private const int DaysAhead = 14;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(20) };
@@ -64,7 +64,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         var from = DateTime.UtcNow.Date.AddDays(-1);
         var to = from.AddDays(DaysAhead + 1);
         // the calendars of this Mac are read together, in one run of the calendar reader
-        var macSources = sources.Where(s => MacCalendars.IdOf(s.Url) is not null).ToList();
+        var macSources = sources.Where(s => MacCalendarSource.IdOf(s.Url) is not null).ToList();
         IReadOnlyList<MacCalendarEvent>? macEvents = null;
         string? macError = null;
         if (macSources.Count > 0)
@@ -72,7 +72,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             try
             {
                 if (mac is null) throw new InvalidOperationException("only on macOS");
-                macEvents = await mac.EventsAsync(macSources.Select(s => MacCalendars.IdOf(s.Url)!).Distinct().ToList(),
+                macEvents = await mac.EventsAsync(macSources.Select(s => MacCalendarSource.IdOf(s.Url)!).Distinct().ToList(),
                     new DateTimeOffset(from).ToUnixTimeMilliseconds(), new DateTimeOffset(to).ToUnixTimeMilliseconds(), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { macError = ex.Message; }
@@ -80,7 +80,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         foreach (var src in sources)
         {
             var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name;
-            if (MacCalendars.IdOf(src.Url) is { } id)
+            if (MacCalendarSource.IdOf(src.Url) is { } id)
             {
                 if (macEvents is null)
                 {
