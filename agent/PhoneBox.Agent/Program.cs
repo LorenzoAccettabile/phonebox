@@ -182,6 +182,8 @@ AddMonitor<AdbReverse>(builder.Services);
 AddMonitor<SessionLockMonitor>(builder.Services);
 AddMonitor<UpdateService>(builder.Services);
 AddMonitor<PrivacyMonitor>(builder.Services);
+// this Mac's own calendars (Calendar app), read by a small helper app the agent builds on first use
+builder.Services.AddSingleton(_ => MacCalendars.Create(Path.Combine(configDir, "calendar-reader")));
 AddMonitor<CalendarMonitor>(builder.Services);
 AddMonitor<DockerMonitor>(builder.Services);
 AddMonitor<ObsMonitor>(builder.Services);
@@ -906,6 +908,9 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 
 // Upcoming calendar events (Agenda widget); the feed URLs stay here.
 app.MapGet("/api/calendar", (CalendarMonitor cal) => Results.Json(cal.Snapshot()));
+// The calendars of this Mac, for Settings › Calendars: the click that lists them may let macOS ask for access. Local only (not on
+// the Wi-Fi allow-list): the phone never sees calendar names it was not given.
+app.MapPost("/api/calendars/mac", async (MacCalendars mac, CancellationToken ct) => Results.Json(await mac.ListAsync(ask: true, ct)));
 
 // Headlines for the Feeds widget; the feed and article addresses stay here, the phone opens an article by its id.
 app.MapGet("/api/feeds", (FeedMonitor feeds) =>
