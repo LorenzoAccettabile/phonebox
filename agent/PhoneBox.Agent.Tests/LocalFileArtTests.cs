@@ -349,4 +349,55 @@ public sealed class LocalFileArtTests
         Assert.Equal(Png, monitor.Art!.Bytes);
         Assert.NotEqual(0, withArt.Item1!.ArtId);
     }
+
+    [Fact]
+    public void AnUnusablePictureDoesNotHideAGoodOne()
+    {
+        byte[] junk = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+        // a front cover that is no image, then another picture: the other one
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 3, junk)), Frame(3, "APIC", Apic(0, 4, Jpeg))))!.Bytes);
+        Assert.Equal(Jpeg, LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 4, junk)), Frame(3, "APIC", Apic(0, 4, Jpeg))))!.Bytes);
+        byte[] Len(int n) => [(byte)(n >> 16), (byte)(n >> 8), (byte)n];
+        byte[] Picture(int kind, byte[] data) => [.. Be32(kind), .. Be32(10), .. "image/jpeg"u8, .. Be32(0), .. new byte[16], .. Be32(data.Length), .. data];
+        byte[] bad = Picture(3, junk), good = Picture(4, Png);
+        byte[] flac = [.. "fLaC"u8, 0x06, .. Len(bad.Length), .. bad, 0x86, .. Len(good.Length), .. good];
+        Assert.Equal(Png, LocalFileArt.Embedded(flac)!.Bytes);
+    }
+
+    [Fact]
+    public async Task TheAppleScriptReaderFollowsTheOptionDuringASong()
+    {
+        if (!OperatingSystem.IsMacOS()) return; // the AppleScript reader is macOS only
+        var wanted = false;
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
+        {
+            ActivePollInterval = TimeSpan.FromMilliseconds(20),
+            IdlePollInterval = TimeSpan.FromMilliseconds(20),
+            LocalArtWanted = () => Volatile.Read(ref wanted),
+            ReadPlatform = () => (new MediaSnapshot("Spotify", "505", "A", "B", true, 0, 1000, 0, true), ""),
+            FindLocalArt = (_, _, _, _) => new AlbumArt(Jpeg, "image/jpeg"),
+        };
+        async Task WaitFor(bool cover)
+        {
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < until)
+            {
+                if (monitor.Snapshot() is { Title: "505" } && (monitor.Art is not null) == cover) return;
+                await Task.Delay(10);
+            }
+            Assert.Fail(cover ? "no cover after the option was turned on" : "a cover with the option off");
+        }
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitFor(false);
+            await Task.Delay(100); // several polls with the option off: still none
+            Assert.Null(monitor.Art);
+            Volatile.Write(ref wanted, true);
+            await WaitFor(true);
+            Volatile.Write(ref wanted, false);
+            await WaitFor(false);
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
+    }
 }

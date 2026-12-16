@@ -252,7 +252,8 @@ public sealed class MediaMonitor : BackgroundService
             // Spotify's AppleScript has no artwork url for a song from its Local Files: the file's own cover, looked up
             // by the song's tags (the empty url is the same for every such song)
             var localFile = OperatingSystem.IsMacOS() && string.IsNullOrEmpty(art) && snap.App == "Spotify";
-            if (localFile) artKey = "local\n" + snap.Title + "\n" + snap.Artist + "\n" + snap.Album;
+            // the option is part of the key: turned on during a song, the cover is looked up; turned off, it goes
+            if (localFile) artKey = (LocalArtWanted() ? "local\n" : "local-off\n") + snap.Title + "\n" + snap.Artist + "\n" + snap.Album;
             var trusted = OperatingSystem.IsLinux() && IsTrustedArtOrigin(art, _config?.Get().MediaArtworkOrigin);
             // a local server's artwork that could not be read (the server was restarting) is tried again after a wait
             // that grows to five minutes; a picture that was read is kept, and public artwork is not asked for again

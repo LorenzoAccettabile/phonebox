@@ -131,10 +131,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   port (never to a phone or over Wi-Fi). The Settings › Phones card shows each phone's app version, taken from the version
   the app sends in its own requests.
 - **Cover from your music files** (macOS, off by default; the Now playing widget's *Mac: cover from your music files*
-  option): for a Spotify song that has no artwork (one of Spotify's Local Files), the agent searches your home folder
-  with Spotlight (`mdfind`) for an audio file with the title, artist and album shown, skipping iCloud Drive and other
-  cloud folders, and reads the picture embedded in its tags. Nothing is written; only the picture goes to your paired
-  phone, like any other cover.
+  option): for a Spotify song whose artwork is still missing a few seconds after it starts (as for a song from
+  Spotify's Local Files, but also a streamed song whose cover does not come), the agent searches your home folder with
+  Spotlight (`mdfind`) for an audio file with the title, artist and album shown, skipping iCloud Drive and other cloud
+  folders, and reads the picture embedded in its tags. Nothing is written; only the picture goes to your paired phone,
+  like any other cover. Turn the option off and nothing is searched.
 - **Game library**: the Game library widget reads Steam's own files on this computer (the installed games' manifests,
   `localconfig.vdf` for when each was last played, covers from Steam's library cache, and the game running now). On
   Windows it also reads what the Epic Games Launcher (its manifests), the EA app, GOG Galaxy, Ubisoft Connect and the

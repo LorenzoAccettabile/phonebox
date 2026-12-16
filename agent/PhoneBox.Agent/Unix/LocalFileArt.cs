@@ -125,7 +125,7 @@ internal static class LocalFileArt
         long pos = 0;
         if ((flags & 0x40) != 0 && version >= 3 && tag.Length >= 4) // an extended header
             pos = version == 4 ? SyncSafe(tag.AsSpan(0, 4)) : 4L + BinaryPrimitives.ReadUInt32BigEndian(tag.AsSpan(0, 4));
-        byte[]? first = null;
+        byte[]? first = null; // only pictures in a format a phone shows: an unusable one must not hide a good one
         var frameHeader = version == 2 ? 6 : 10;
         while (pos + frameHeader <= tag.Length && tag[pos] != 0)
         {
@@ -139,7 +139,7 @@ internal static class LocalFileArt
             };
             if (frameSize <= 0 || pos + frameHeader + frameSize > tag.Length) break; // an oversize length: the rest is not frames
             if (id is "APIC" or "PIC" && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
-                && ApicPicture(body, version == 2) is var (type, data))
+                && ApicPicture(body, version == 2) is var (type, data) && MediaMonitor.SniffImageMime(data) is not null)
             {
                 if (type == 3) return data; // the front cover
                 first ??= data;
@@ -219,7 +219,8 @@ internal static class LocalFileArt
             var next = file.Position + length;
             if (next > file.Length) break;
             // PICTURE: its fields, then the picture; the 24-bit length keeps it under 16 MB
-            if (type == 6 && ReadBlock(file, length, 16 * 1024 * 1024) is { } block && FlacPicture(block) is var (kind, data))
+            if (type == 6 && ReadBlock(file, length, 16 * 1024 * 1024) is { } block && FlacPicture(block) is var (kind, data)
+                && MediaMonitor.SniffImageMime(data) is not null)
             {
                 if (kind == 3) return data;
                 first ??= data;
