@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
@@ -296,6 +296,25 @@ function audioView(box, options, mode) {
   };
 }
 
+// Keep the original text-only button until a picture loads. Neither a missing file nor an unknown
+// icon should cost the user the device label or leave a broken image in the chooser.
+function outputIcon(button, value) {
+  if (typeof value !== 'string' || !value) return;
+  const show = picture => {
+    button.classList.add('deck-output-icon');
+    button.replaceChildren(picture, h('span', '', button.textContent));
+  };
+  if (/^[a-f0-9]{64}$/.test(value)) {
+    loadPanelPicture(button, API + '/shortcuts/icon?output=true&id=' + value, img => {
+      img.alt = '';
+      show(img);
+    });
+  } else {
+    const name = emojiIcon(value);
+    if (typeof name === 'string') show(icon(name));
+  }
+}
+
 function chooser(box, options, which) {
   const layout = ['horizontal', 'grid', 'vertical'].includes(options.layout) ? options.layout : 'vertical';
   const list = h('div', `deck-list deck-chooser deck-chooser-${layout}`); box.append(list);
@@ -307,7 +326,7 @@ function chooser(box, options, which) {
     const name = line.slice(0, separator).trim(), label = line.slice(separator + 1).trim();
     if (name && label) labels.set(name, label);
   }
-  let signature = '';
+  let signature = '', selection;
   return data => {
     // the system output is listed on every system, but only a full audio backend can switch the default device
     if ((which === 'input' || which === 'output') && onlyOnWindows(data)) {
@@ -329,19 +348,46 @@ function chooser(box, options, which) {
       ? data.audio?.defaults?.[which+':'+roleIndex] : items.find(d => d.default || d.state === 'Active')?.id;
     // filtered after the default is found, so a hidden default device is not replaced by a shown one
     if (want.length) items = items.filter(d => want.includes(d.id));
-    const key = JSON.stringify([items.map(i => [i.id, i.name]), chosen, layout, [...labels], want]); if (key === signature) return; signature = key;
+    // Switching the default only changes the pressed state. Keep loaded pictures and focus in place.
+    const icons = which === 'output' ? options.outputIcons : null;
+    const key = JSON.stringify([items.map(i => [i.id, i.name]), layout, [...labels], want, icons]);
+    const mark = (button, selected) => {
+      button.classList.toggle('selected', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    };
+    if (key === signature) {
+      if (chosen !== selection) items.forEach((item, i) => mark(list.children[i], item.id === chosen));
+      selection = chosen;
+      return;
+    }
+    signature = key;
+    selection = chosen;
     if (!items.length && want.length) { empty(list, tp('None of the picked devices is connected')); return; }
     if (!items.length) { empty(list, which === 'media' ? tp('Start a media player on the computer') : tp('No compatible devices found')); return; }
     list.replaceChildren(...items.map(item => {
       const b = button(labels.get(item.name) || item.name, async () => {
         if (which === 'media') store.set('control-player', item.id);
         else await deckCommand(which === 'plans' ? 'power-plan' : 'default', { id: item.id, op:role });
-        signature = '';
       }, item.name);
       b.title = item.name;
-      b.classList.toggle('selected', item.id === chosen); b.setAttribute('aria-pressed', String(item.id === chosen)); return b;
+      if (icons) outputIcon(b, icons[item.id]);
+      mark(b, item.id === chosen);
+      return b;
     }));
   };
+}
+
+// Both device choosers on one card (#1037): same rows, labels, picked-device lists and default switching as the
+// separate Output/Microphone selection widgets, one section per direction.
+function audioDevicesView(box, options) {
+  const sections = {};
+  for (const [which, heading] of [['output', tp('Output selection')], ['input', tp('Microphone selection')]]) {
+    const section = h('div', 'deck-section');
+    section.append(h('div', 'w-title', heading));
+    box.append(section);
+    sections[which] = chooser(section, { ...options, devices: which === 'output' ? options.outputDevices : options.inputDevices }, which);
+  }
+  return (data) => { sections.output(data); sections.input(data); };
 }
 
 const holdLabel = (power) => (power === 'sleep' ? tp('Hold: sleep') : power === 'hibernate' ? tp('Hold: hibernate')
@@ -792,7 +838,7 @@ const stopListenPlayer = () => {
   markListening(listenPlayer, false); paintListenViews();
 };
 async function startListenPlayer(key, box, keep) {
-  if (listenPlayer.ctl) return;
+  if (PREVIEW || listenPlayer.ctl) return;   // the settings preview is another document: starting there would play a second, out-of-sync stream on the same device
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio || !window.ReadableStream) { fail(new Error(tp('This WebView does not support live audio'))); return; }
   const mine = new Audio();
@@ -875,7 +921,7 @@ export function listenToggleButton(key, o, guardBox, compact = false) {
     toggle,
     render(data) {
       allowed = !!data.allowListening;
-      toggle.disabled = !allowed;
+      toggle.disabled = PREVIEW || !allowed;   // inert in the layout/appearance preview, like stepPage
       paint();
     },
     destroy() { listenPlayer.views.delete(paint); },
@@ -978,6 +1024,7 @@ export function registerDeckWidget(type, title, mode = type) {
       else if (mode === 'equalizer') render = equalizerView(box, o);
       else if(mode === 'external-mixer')render=mixerView(box,o);
       else if (mode === 'inputs' || mode === 'outputs') render = chooser(box, o, mode === 'inputs' ? 'input' : 'output');
+      else if (mode === 'devices') render = audioDevicesView(box, o);
       else if (mode === 'sources' || mode === 'plans') render = chooser(box, o, mode === 'sources' ? 'media' : 'plans');
       else if (mode === 'ptt') component = hold(box, o);
       else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o);
@@ -1043,7 +1090,7 @@ for (const [type, title, mode] of [
   ['device-volume', 'Device volume', 'output'], ['audio-balance', 'Channel balance', 'balance'], ['audio-meter', 'Audio levels', 'meter'],
   ['equalizer', 'Equalizer', 'equalizer'],
   ['panic-mute', 'Emergency mute', 'panic'], ['mics-camera-off', 'Mics off, camera off', 'mics-camera-off'], ['microphone', 'Microphone', 'mic'], ['audio-inputs', 'Microphone selection', 'inputs'],
-  ['audio-outputs', 'Output selection', 'outputs'], ['push-to-talk', 'Push to talk', 'ptt'], ['audio-profiles', 'Audio profiles', 'profiles'],
+  ['audio-outputs', 'Output selection', 'outputs'], ['audio-devices', 'Audio devices', 'devices'], ['push-to-talk', 'Push to talk', 'ptt'], ['audio-profiles', 'Audio profiles', 'profiles'],
   ['audio-ducking', 'Audio ducking', 'duck'], ['media-sources', 'Media sources', 'sources'], ['media-remote', 'Media remote', 'remote'],
   ['media-seek', 'Playback position', 'seek'], ['media-modes', 'Shuffle and repeat', 'modes'], ['media-sleep', 'Music sleep timer', 'sleep'],
   ['brightness', 'Display brightness', 'brightness'], ['power-plans', 'Power plans', 'plans'], ['desktops', 'Virtual desktops', 'desktops'],

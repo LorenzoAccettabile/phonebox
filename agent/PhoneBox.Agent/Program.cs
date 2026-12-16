@@ -102,6 +102,7 @@ builder.Services.AddSingleton(usb);
 builder.Services.AddSingleton<AudioControl>();
 builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
+builder.Services.AddSingleton(_ => new OutputIcons(Path.Combine(configDir, "icons", "outputs")));
 builder.Services.AddSingleton(_ => new SoundUploads(Path.Combine(configDir, "sounds")));
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
 builder.Services.AddSingleton(_ => new FontStore(configDir));
@@ -584,7 +585,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
 
-app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, ShortcutIconUploads icons, PagePictures pagePictures, ILogger<Program> log, CancellationToken ct) =>
+app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, ShortcutIconUploads icons, OutputIcons outputIcons, PagePictures pagePictures, ILogger<Program> log, CancellationToken ct) =>
 {
     if (req.ContentType?.StartsWith("application/json") != true) return Results.StatusCode(415);
     using var r = new StreamReader(req.Body);
@@ -651,11 +652,14 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     {
         var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
         err = cfg.Save(body, expected, out savedVersion);
-        // a removed page's picture goes with it, even when a new page in the same save is given its freed id
         if (err is null)
+        {
+            outputIcons.Cleanup(cfg.Get());
+            // a removed page's picture goes with it, even when a new page in the same save is given its freed id
             pagePictures.SettingsSaved(pagesBefore,
                 (proposed?.Pages ?? []).Where(p => p is not null).Select(p => ConfigStore.ExplicitPageId(p.Id)).Where(id => id != ""),
                 () => cfg.Get().Pages.Select(p => p.Id));
+        }
     }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
     if (err is not null) return Results.BadRequest(new { error = err });
@@ -736,7 +740,7 @@ app.MapGet("/api/info", (AdbReverse adb, ConfigStore cfg, SystemMonitor monitor,
 {
     version = AppPaths.Version,
     os = AppPaths.Os,
-    sensors = new { lhm = monitor.LhmStatus },
+    sensors = new { lhm = monitor.LhmStatus, source = monitor.SensorSource },
     configPath = cfg.Path,
     logPath = AppPaths.LogPath,
     adb = AdbReverse.FindAdb(cfg.Get().AdbPath),
@@ -802,9 +806,9 @@ app.MapPost("/api/phone-mic/setup", async (ConfigStore cfg, CancellationToken ct
 app.MapPost("/api/phone/open", async (AdbReverse adb) => { await adb.OpenPanelAsync(); return Results.Ok(); });
 
 // Widget types and page templates for the settings page's layout editor.
-// Plugins (#40, stage 1; docs/PLUGINS-DESIGN.md): managed from the settings page only. None of these is in
-// Lan.AllowedOverLan or the USB link's list, and the filter answers 404 on any other port as well. The bundle route is
-// local-only too until the panel uses it.
+// Plugins (#40, stage 1; docs/PLUGINS-DESIGN.md): /api/plugins/* is managed from the settings page only. None of it is in
+// Lan.AllowedOverLan or the USB link's list, and the filter answers 404 on any other port as well. GET /api/plugin (the
+// bundle of a plugin that is on and used) is the one route the phone's ports serve.
 PluginApi.Map(app, Port);
 // read the plugin folders at start, so a plugin changed while the agent was stopped is switched off now
 _ = app.Services.GetRequiredService<PluginStore>();
@@ -1559,6 +1563,20 @@ app.MapPost(CodexHook.Endpoint, async (HttpRequest req, ConfigStore cfg, Approva
     return output is null ? Results.Text("") : Results.Json(output);
 });
 app.MapGet("/api/codex/hook", () => Results.Json(new { installed = CodexHook.Installed(), path = CodexHook.HooksPath }));
+#if WINDOWS
+// Only the desktop client creates a question. The phone answers via the existing card API.
+var phoneQuestions = new PhoneQuestions(TimeProvider.System);
+app.MapPost(PhoneQuestions.Endpoint, (HttpRequest req, ConfigStore cfg, ApprovalStore approvals) =>
+    phoneQuestions.HandleAsync(req, Port, cfg, approvals));
+app.MapPost(PhoneQuestions.Endpoint + "/copy", (HttpRequest req, ConfigStore cfg) =>
+    PhoneQuestions.CopyAddress(req, Port, cfg, PhoneBox.Agent.Clipboard.SetText));
+// Even checking registration starts the CLI. Require a same-origin Settings POST for that, too.
+var codexRegistration = new CodexMcpRegistration(CodexQuota.Find);
+app.MapPost(CodexMcpRegistration.Route + "/status", (HttpRequest req, ConfigStore cfg) =>
+    codexRegistration.HandleAsync(req, Port, cfg, checkOnly: true));
+app.MapMethods(CodexMcpRegistration.Route, ["POST", "DELETE"], (HttpRequest req, ConfigStore cfg) =>
+    codexRegistration.HandleAsync(req, Port, cfg, checkOnly: false));
+#endif
 app.MapPost("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(true, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(false, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 
@@ -1672,19 +1690,21 @@ app.MapGet("/api/spectrum", (SpectrumAnalyzer spectrum) =>
 app.MapGet("/api/widget/{page}/{widget}", (string page, string widget, bool? force, CommandRunner runner) =>
     runner.Get(page, widget, force == true) is { } r ? Results.Json(r) : Results.NotFound());
 
-app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, SoundUploads sounds, WallpaperStore wallpaper, PagePictures pagePictures, FontStore font) =>
+app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, SoundUploads sounds, WallpaperStore wallpaper, PagePictures pagePictures, FontStore font, PluginStore pluginStore) =>
 {
     var (settings, version) = cfg.GetLive();
     // the phone the request came from (its tunnel key) is the one "Phone to use" names, also by a remembered phone's
     // serial number while it is on Wi-Fi ADB
     var standby = req.HttpContext.Connection.LocalPort == usb.Port && !string.IsNullOrEmpty(settings.DeviceSerial)
         && adbReverse.PinnedAny(settings, usb.SerialsOf(req.Headers.Authorization));
+    var device = req.Headers["X-PhoneBox-Device"].ToString();
     return Results.Json(new
     {
         version = version.ToString(CultureInfo.InvariantCulture),
-        config = settings.ToPublic(req.Headers["X-PhoneBox-Device"].ToString(),
+        config = settings.ToPublic(device,
             s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby,
-            pagePicture: pagePictures.Revision, soundRev: sounds.Revision, customFont: font.Info())
+            pagePicture: pagePictures.Revision, soundRev: sounds.Revision, customFont: font.Info(),
+            plugins: pluginStore.Announce(settings, device))
     });
 });
 
@@ -1935,10 +1955,15 @@ app.MapPost("/api/run/{id}", (string id, bool? hold, string? value, ConfigStore 
 // icon, when its command is an actual file on disk. 404 when neither exists (shell addresses, protocol handlers,
 // URLs, builtin: commands, and App Execution Alias stubs with no icon of their own), so the phone shows the emoji.
 // upload=true: the upload only (see ShortcutIcons.Picture).
-app.MapGet("/api/shortcuts/icon", (string id, bool? upload, ConfigStore cfg, ShortcutIconUploads icons, HttpResponse res) =>
+// output=true: a saved Output selection picture, never a program icon.
+app.MapGet("/api/shortcuts/icon", (string id, bool? upload, bool? output, ConfigStore cfg, ShortcutIconUploads icons, OutputIcons outputIcons, HttpResponse res) =>
 {
-    if (cfg.Get().Shortcuts.FirstOrDefault(s => s.Id == id) is not { } sc) return Results.NotFound();
-    if (ShortcutIcons.Picture(sc, icons, upload == true) is not { } found) return Results.NotFound();
+    var config = cfg.Get();
+    var picture = output == true ? outputIcons.Read(id, config)
+        : config.Shortcuts.FirstOrDefault(s => s.Id == id) is { } sc ? ShortcutIcons.Picture(sc, icons, upload == true) : null;
+    if (picture is not { } found) return Results.NotFound();
+    // Only output pictures are addressed by content hash. A shortcut id can keep its name across uploads.
+    if (output == true) res.Headers.CacheControl = "private, max-age=31536000, immutable";
     res.Headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
     res.Headers["X-Content-Type-Options"] = "nosniff";
     return Results.File(found.Bytes, found.ContentType);
@@ -1949,6 +1974,20 @@ app.MapGet("/api/shortcuts/icon", (string id, bool? upload, ConfigStore cfg, Sho
 // phone only ever needs to read an icon (GET /api/shortcuts/icon, above), never write one.
 app.MapPost("/api/settings/shortcut-icon", (string id, HttpRequest req, ConfigStore cfg, ShortcutIconUploads icons) =>
     UploadShortcutIconAsync(id, req.Headers["X-Config-Version"], req.Body, req.ContentType, cfg, icons));
+
+// Immutable uploads need no version bump. A successful settings save publishes the chosen pictures and
+// discards unused ones under the same lock, so a stale tab cannot upload against an already replaced config.
+app.MapPost("/api/settings/output-icon", async (HttpRequest req, ConfigStore cfg, OutputIcons outputIcons) =>
+{
+    var bytes = await ShortcutIconUploads.ReadBounded(req.Body);
+    lock (IconCommit)
+    {
+        if (cfg.VersionConflict(req.Headers["X-Config-Version"]))
+            return Results.Json(new { error = ConfigStore.Conflict }, statusCode: StatusCodes.Status409Conflict);
+        var err = outputIcons.Save(req.ContentType, bytes, out var id);
+        return err is null ? Results.Ok(new { id }) : Results.BadRequest(new { error = err });
+    }
+});
 
 // Removes a shortcut's uploaded icon; it falls back to its auto-detected program icon, or the emoji.
 app.MapDelete("/api/settings/shortcut-icon", (string id, HttpRequest req, ConfigStore cfg, ShortcutIconUploads icons) =>

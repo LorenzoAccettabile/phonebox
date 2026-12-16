@@ -584,6 +584,24 @@ public class ConfigTests
         Assert.True(display.GetProperty("confirmHighRiskSecondTap").GetBoolean());
     }
 
+    // #1666: pages in a ring stay off by default and reach the phone through ToPublic
+    [Fact]
+    public void RingPagesDefaultsOffAndIsPublic()
+    {
+        Assert.False(Load("{}").Display.RingPages);
+        // a malformed value reads as off and the rest of the file still loads (a failed load would give the defaults)
+        foreach (var bad in new[] { "null", "\"yes\"" })
+        {
+            var c = Load($$"""{ "display": { "ringPages": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.False(c.Display.RingPages);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "ringPages": true } }""");
+        Assert.True(on.Display.RingPages);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("ringPages").GetBoolean());
+    }
+
     [Fact]
     public void TemplatesExpandIntoWidgets()
     {
@@ -1102,6 +1120,7 @@ public class LanTests
     [InlineData("/api/shortcuts/test", false)]
     [InlineData("/api/shortcuts/icon", true)]
     [InlineData("/api/settings/shortcut-icon", false)]
+    [InlineData("/api/settings/output-icon", false)]
     [InlineData("/api/claude/hook", false)]
     [InlineData("/api/codex/hook", false)]
     [InlineData("/api/hooks/copilot/permission", true)]
@@ -1517,6 +1536,34 @@ public class PageBarConfigTests
             var store = new ConfigStore(path);
             Assert.Null(store.Save(inputJson));
             Assert.Equal((bar, side), (store.Get().Display.PageBar, store.Get().Display.PageBarSide));
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+}
+
+public class PageAnimationConfigTests
+{
+    [Theory]
+    [InlineData("{}", "slide")]
+    [InlineData("""{"display":{"pageAnimation":"fade"}}""", "fade")]
+    [InlineData("""{"display":{"pageAnimation":"zoom"}}""", "zoom")]
+    [InlineData("""{"display":{"pageAnimation":"slide"}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":"spin"}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":null}}""", "slide")]
+    [InlineData("""{"display":{"pageAnimation":3}}""", "slide")]
+    public void APageAnimationThePanelDoesNotKnowIsSavedAsTheDefault(string inputJson, string animation)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-pageanimation-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            Assert.Equal(animation, store.Get().Display.PageAnimation);
         }
         finally
         {

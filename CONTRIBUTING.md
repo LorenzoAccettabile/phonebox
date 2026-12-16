@@ -13,6 +13,13 @@ page lists what reviews keep asking for; following it gets a pull request merged
   A large feature can be a series of pull requests, each one working and tested on its own. Unrelated changes (a new
   widget plus a refactor plus a dependency bump) go in separate pull requests.
 
+**Where does my change go?** PhoneBox keeps one place per concept, so a change extends the widget, Settings card or
+reader that already owns its subject instead of adding a menu, a card or a widget next to it: the same data with
+another look is an option or a layout, a new provider or device is a choice on the existing widget, and a new Settings
+card needs an area and a subject that has no card yet. [docs/INTEGRATION-GUIDE.md](docs/INTEGRATION-GUIDE.md) has the
+decision tree, the home of each subject, the families that are still split and a review checklist; read it before you
+open the issue for a new widget or setting.
+
 ## The security model, in short
 
 - The agent listens on `127.0.0.1`. The phone's `adb reverse` tunnel ends on a loopback port of its own
@@ -22,8 +29,10 @@ page lists what reviews keep asking for; following it gets a pull request merged
   paired key. Settings, pairing and tests stay local. **Adding a path to that allow-list is a security decision**:
   say in the pull request why the phone needs it.
 - **The phone sends ids, never commands, paths or URLs.** Shortcuts, command widgets, apps and calendars are defined
-  on the computer; the phone asks for one by id, and the agent looks it up in its own settings. The two exceptions
-  are text for Claude Code by design, as if typed in its terminal: the reply to a finished turn (`claude.replyOnStop`)
+  on the computer; the phone asks for one by id, and the agent looks it up in its own settings. The opt-in Windows MCP
+  question tool accepts free text only with both `claude.codexQuestions` and `claude.codexTypedAnswers` enabled.
+  The reply goes to the requesting client as data. Claude Code has two text exceptions, as if typed in its
+  terminal: the reply to a finished turn (`claude.replyOnStop`)
   and a typed answer to one of its questions (`claude.typedAnswers`, only with `claude.answerQuestions`). Both are off
   by default, go only from a paired phone through the approval path to Claude Code's own hook (`Stop`,
   `PermissionRequest`), run under the session's permission mode, and are never logged or kept. A picked choice is not

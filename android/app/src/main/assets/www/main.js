@@ -2,7 +2,7 @@
 // they import what they need from here, so this module must not run code that needs them while it loads
 // (the start section at the end runs after every module has loaded).
 import { designGrid, gridForViewport, hasUprightLayout, landscapePlace, placeWidget, portraitLayout, uprightPlace, UPRIGHT_COLS, UPRIGHT_ROWS, widgetsOnGrid } from './grid.js';
-import { W } from './registry.js';
+import { W, widgetDef, typeClass } from './registry.js';
 import './appearance.js';
 import { depthMotion } from './theme-depth.js';
 import { startBrowserPanel } from './browser.js';
@@ -41,6 +41,7 @@ import './widgets/pet.js';
 import './widgets/phoneapps.js';
 import './widgets/phone-queue.js';
 import './widgets/ha-voice.js';
+import './widgets/plugin.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -88,8 +89,8 @@ export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
-  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme'];
+  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
+  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -695,7 +696,13 @@ export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null) {
   // The same applies to everything that makes the element reachable: a toast with something to open becomes a
   // focusable button that answers Enter and Space, and a plain one gives those attributes back, because a div that
   // is focusable but does nothing is worse for a keyboard or switch user than one that is skipped.
-  const dismiss = () => { clearTimeout(toastTimer); t.className = 'toast ' + kind; toastInert(t); };
+  const dismiss = () => {
+    clearTimeout(toastTimer);
+    t.className = 'toast ' + kind;
+    toastInert(t);
+    // Keep the text through the 250 ms fade. A replacement cancels this timer below.
+    toastTimer = setTimeout(() => t.replaceChildren(), 300);
+  };
   t.onclick = onTap || (sticky ? dismiss : null);
   if (onTap || sticky) {
     t.tabIndex = 0;
@@ -1169,8 +1176,13 @@ export function keyButton(s, { cover = false, label = true } = {}) {
   if (ICON_SIZES.has(s.iconSize)) b.classList.add('k-isz-' + s.iconSize);
   b.dataset.id = s.id;
   b._cover = cover;
-  if (s.hold) holdToRun(b, s.id);
-  else b.addEventListener('click', () => runShortcut(b, s.id));
+  // a key with a sub page: a tap runs it and opens the page, a long press only opens the page
+  const run = () => runShortcut(b, s.id);
+  const open = () => openSubPage(s.subPage);
+  const tap = s.subPage && !s.subPageHold ? () => { run(); open(); } : run;
+  if (s.subPage) holdToRun(b, tap, () => { haptic(); open(); });
+  else if (s.hold) holdToRun(b, tap, () => runShortcut(b, s.id, true));
+  else b.addEventListener('click', tap);
   // Only an upload fills the key: a program's own icon is 32 px on Windows, 64 px on macOS, and on Linux whatever logo
   // the icon theme has, none of them a picture the user chose for the button. The agent says which is which, since the
   // picture's size cannot tell (an SVG reports a default size, often 24 px from an icon set). The same goes for the
@@ -1180,28 +1192,28 @@ export function keyButton(s, { cover = false, label = true } = {}) {
 }
 
 const HOLD_MS = 500, HOLD_SLOP = 12;
-/** A key with a long press: a tap runs the key, holding it for half a second runs its long-press shortcut instead (and
- *  the tap that ends the hold does nothing). Moving the finger more than a few pixels turns it into a scroll, not a hold.
+/** A key with a long press: a tap runs `tap`, holding it for half a second runs `hold` instead (and the tap that ends
+ *  the hold does nothing). Moving the finger more than a few pixels turns it into a scroll, not a hold.
  *  Only the pointer that started the press counts (a second finger, or a mouse's right button, never starts or ends one). */
-function holdToRun(b, id) {
+function holdToRun(b, tap, hold) {
   let timer = 0, held = false, owner = null, x0 = 0, y0 = 0;
   const cancel = () => { clearTimeout(timer); timer = 0; };
   b.addEventListener('pointerdown', (e) => {
     if (owner !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
     owner = e.pointerId; held = false; x0 = e.clientX; y0 = e.clientY; cancel();
-    timer = setTimeout(() => { timer = 0; held = true; runShortcut(b, id, true); }, HOLD_MS);
+    timer = setTimeout(() => { timer = 0; held = true; hold(); }, HOLD_MS);
   });
   b.addEventListener('pointermove', (e) => { if (timer && e.pointerId === owner && Math.hypot(e.clientX - x0, e.clientY - y0) > HOLD_SLOP) cancel(); });
   // the press is over when its own pointer lifts or is taken over (a scroll); `held` stays set until the click that follows
   for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, (e) => { if (e.pointerId === owner) { cancel(); owner = null; } });
   b.addEventListener('contextmenu', (e) => e.preventDefault()); // Android's WebView opens a menu on a long press
-  b.addEventListener('click', () => { if (held) held = false; else runShortcut(b, id); });
+  b.addEventListener('click', () => { if (held) held = false; else tap(); });
 }
 
 /** Shows another shortcut's face on a key: a cycle key shows the key that ran last, with its icon (emoji, program icon or
  *  upload) and name; the key's own picture is taken off. Shown with the key's own shortcut it restores the key's face. */
 export function setKeyFace(b, s, cover = false) {
-  b._shortcutIconAttempt = null;
+  b._panelPictureAttempt = null;
   b.dataset.face = s.id === b.dataset.id ? '' : s.id;
   b.querySelectorAll('.k-bg, .k-shade').forEach((n) => n.remove());
   b.classList.remove('k-cover', ...ICON_SIZE_CLASSES);
@@ -1219,14 +1231,33 @@ export function setKeyFace(b, s, cover = false) {
  *  with it. `upload`: the picture the agent serves is an upload, so the key's icon size applies to it (k-icon-up); a
  *  program's own icon is not resized. */
 function applyShortcutIcon(b, icon, id, rev, cover, upload) {
+  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
+  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
+  loadPanelPicture(b, url, (img, asCover) => {
+    if (asCover) {
+      img.className = 'k-bg';
+      img.alt = '';
+      b.prepend(img, h('span', 'k-shade'));
+      b.classList.add('k-cover');
+    } else {
+      icon.replaceChildren(img);
+      icon.classList.add('k-icon-img');
+      icon.classList.toggle('k-icon-up', !cover && upload === true);
+    }
+  }, cover);
+}
+
+// Both output buttons and shortcut keys may stay mounted across an outage. Retry only interrupted
+// requests after settings arrive, leaving the label or built-in icon in place until the image loads.
+export function loadPanelPicture(b, url, show, cover = false) {
   const request = appliedConfigRequest;
   const offlineAtStart = online === false;
   const offlineGenerationAtStart = offlineGeneration;
   const attempt = { retry: null };
-  b._shortcutIconAttempt = attempt;
-  const current = () => b._shortcutIconAttempt === attempt;
+  b._panelPictureAttempt = attempt;
+  const current = () => b._panelPictureAttempt === attempt;
   const canRetry = () => b.isConnected && appliedConfigRequest > request;
-  const retry = () => applyShortcutIcon(b, icon, id, rev, cover, upload);
+  const retry = () => loadPanelPicture(b, url, show, cover);
   const interrupted = () => offlineAtStart || offlineGeneration !== offlineGenerationAtStart;
   let failedBeforeState = false;
   const retryAfterInterruption = () => {
@@ -1244,24 +1275,13 @@ function applyShortcutIcon(b, icon, id, rev, cover, upload) {
     }
     return false;
   };
-  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
-  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
   const load = (asCover) => {
     const img = new Image();
     img.onload = () => {
       if (!current()) return;
       // The fallback may finish after reconnect made the uploaded cover available again.
       if (cover && !asCover && retryAfterInterruption()) return;
-      if (asCover) {
-        img.className = 'k-bg';
-        img.alt = '';
-        b.prepend(img, h('span', 'k-shade'));
-        b.classList.add('k-cover');
-      } else {
-        icon.replaceChildren(img);
-        icon.classList.add('k-icon-img');
-        icon.classList.toggle('k-icon-up', !cover && upload === true);
-      }
+      show(img, asCover);
     };
     img.onerror = () => {
       if (!current()) return;
@@ -1466,9 +1486,10 @@ export function resolveMedia(source = 'auto', widgetKey = '') {
   if (mode === 'pc') return { media: agentTrack, swapOn: false, swapPhone: false };
   if (mode === 'phone') return { media: phoneTrack, swapOn: false, swapPhone: false };
   const choice = readMediaChoice(widgetKey) || (widgetKey ? null : mediaChoice);
+  const hasPhoneSide = !!(phoneTrack || phoneMediaPlayers().length);
   const both = !!(phoneTrack && agentTrack);
   let out;
-  if (phoneTrack && choice) out = choice === 'phone' ? phoneTrack : agentTrack;
+  if (hasPhoneSide && choice) out = choice === 'phone' ? phoneTrack : agentTrack;
   else if (mode === 'auto-phone') {
     if (reportedPlaying(phoneTrack)) out = phoneTrack;
     else if (reportedPlaying(agentTrack)) out = agentTrack;
@@ -1481,7 +1502,7 @@ export function resolveMedia(source = 'auto', widgetKey = '') {
     else out = phoneTrack || agentTrack;
   }
   if (out) lastShownByKey.set(widgetKey, out.phone ? 'phone' : 'mac');
-  return { media: out || null, swapOn: !!phoneTrack, swapPhone: !!out?.phone };
+  return { media: out || null, swapOn: hasPhoneSide, swapPhone: !!(out ? out.phone : (hasPhoneSide && choice === 'phone')) };
 }
 /** Updates the agent's track when [fresh] is true and returns the default resolved track for module-level consumers. */
 export function effectiveMedia(fromAgentState, fresh = true) {
@@ -1495,6 +1516,34 @@ export function effectiveMedia(fromAgentState, fresh = true) {
   return r.media;
 }
 export const phoneMediaControl = (action, ms) => { try { return !!bridge?.phoneMediaControl?.(action, ms || 0); } catch (_) { return false; } };
+let phonePlayersAt = -1e9, phonePlayersNow = [];
+const phonePlayerIcons = new Map();
+export const phoneMediaPlayers = () => {
+  const now = performance.now();
+  if (now - phonePlayersAt < 3000 && now >= phonePlayersAt) return phonePlayersNow;
+  try {
+    const j = bridge?.phoneMediaPlayers?.();
+    const parsed = j ? JSON.parse(j) : [];
+    phonePlayersNow = Array.isArray(parsed) ? parsed : [];
+  } catch (_) { phonePlayersNow = []; }
+  phonePlayersAt = now;
+  return phonePlayersNow;
+};
+export const phoneMediaPlayerIcon = (pkg) => {
+  if (!pkg) return '';
+  if (phonePlayerIcons.has(pkg)) return phonePlayerIcons.get(pkg);
+  let src = '';
+  try { src = bridge?.phoneMediaPlayerIcon?.(pkg) || ''; } catch (_) {}
+  phonePlayerIcons.set(pkg, src);
+  return src;
+};
+export const selectPhoneMediaPlayer = (pkg) => {
+  phonePlayersAt = -1e9;
+  try { return !!bridge?.selectPhoneMediaPlayer?.(pkg); } catch (_) { return false; }
+};
+export const openPhoneMediaPlayer = (pkg = '') => {
+  try { return !!bridge?.openPhoneMediaPlayer?.(pkg || ''); } catch (_) { return false; }
+};
 // the volume row follows the song shown: the phone's own media volume for the phone's song, the computer's otherwise
 // a bridge call every second the widget redraws would be wasteful: the reading is kept for a few seconds, and dropped when the panel changes it
 let audioAt = -1e9, audioNow = null;
@@ -1509,6 +1558,7 @@ export const phoneVolume = (percent) => { audioAt = -1e9; try { return !!bridge?
 export const phoneMute = () => { audioAt = -1e9; try { return !!bridge?.phoneMute?.(); } catch (_) { return false; } };
 export const phoneMediaArt = (id) => { try { return bridge?.phoneMediaArt?.(id) || ''; } catch (_) { return ''; } };
 window.onPhoneMedia = (json) => {
+  phonePlayersAt = -1e9;
   const next = json && json !== 'null' ? json : 'null';
   if (phoneMediaRead && next === phoneJson) return; // the same message again (null after null, with the switch off): nothing to do
   phoneJson = next;
@@ -1601,7 +1651,10 @@ export const setAmbient = (rgb) => document.documentElement.style.setProperty('-
 
 /** The empty media card. A function, not a constant: its texts are translated when the widget is built. */
 export const mediaHtml = () => `
-  <button class="m-swap" hidden aria-label="${t('w.mediaSwitch')}" title="${t('w.mediaSwitch')}" data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
+  <div class="m-head-actions">
+    <div class="m-phone-players" hidden></div>
+    <button class="m-swap" hidden aria-label="${t('w.mediaSwitch')}" title="${t('w.mediaSwitch')}" data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
+  </div>
   <div class="m-top">
     <div class="art-wrap"><img class="art" alt=""><div class="art-ph">♪</div></div>
     <div class="m-text"><div class="m-app"><span class="m-source-icon" aria-hidden="true"></span><span class="m-app-name">Media</span></div><div class="m-title">${t('w.nothingPlaying')}</div><div class="m-artist">${t('w.startOnPc')}</div></div>
@@ -2085,7 +2138,18 @@ let detailExpanded = false;
 export function renderApproval() {
   const a = approvals[0];
   const box = $('approval');
-  if (!a) { box.hidden = true; approvalShown = null; detailExpanded = false; stopAlwaysCountdown(); return; }
+  if (!a) {
+    if (approvalShown !== null) {
+      $('apDesc').textContent = $('apDetail').textContent = '';
+      $('apChoices').replaceChildren();
+      $('apCustomText').value = '';
+    }
+    box.hidden = true;
+    approvalShown = null;
+    detailExpanded = false;
+    stopAlwaysCountdown();
+    return;
+  }
   if (approvalShown !== a.id) {
     approvalShown = a.id;
     // a high-risk card opens with the full command on screen: the
@@ -2464,7 +2528,7 @@ export function handleEvent(e) {
   else if (e.kind === 'reload') location.reload();
 }
 
-export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
+export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
   github: '🐙', gitea: '🍵', 'github-stars': '⭐', processes: '⚙️', shortcuts: '🎛️', button: '🔘', worldclock: '🌍', calendar: '📅', pomodoro: '🍅', focushistory: '📈', countdown: '⏳', note: '📝', command: '💻', 'ha-voice': '🎙️',
   push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', pet: '💧', breathe: '🫁', quote: '💬',
   checklist: '✅', battery: '🔋', topprocs: '🔥', quotaring: '🎯', volume: '🔊', sun: '🌅', air: '🍃', 'prayer-times': '🕌', hackernews: '📰', hadash: '🏡', feeds: '🗞️', photos: '🖼️', exchange: '💱', crypto: '🪙', image: '🖼️', pcswitch: '🖥️', pagebuttons: '🧭', 'plex-queue': '🎛️', 'phone-queue': '🎛️', 'plex-playlists': '🎶', 'spotify-library': '🎶' };
@@ -2475,6 +2539,15 @@ export let pages = [];       // enabled pages
 export let mounted = [];     // { pi, def, inst, ctx, dirty }
 export let layoutKey = '';
 export let curPage = 0;
+/** How many of `pages` are ordinary pages. They come first; the sub pages (opened by a key only) follow them, and
+ *  swipes, the dots, the overview and rotation stop at this count. */
+export let mainCount = 0;
+let subFrom = []; // ids of the pages to go back through, from the page that opened the first sub page
+/** The ordinary pages, then the sub pages, and how many are ordinary. With no ordinary page, all of them count as one. */
+export function orderPages(list) {
+  const main = list.filter((p) => !p.subPage);
+  return { pages: [...main, ...list.filter((p) => p.subPage)], main: main.length || list.length };
+}
 // true until the panel first leaves the page it opened on (see buildLayout)
 let openedOnHome = true;
 let lastHour12 = null;
@@ -2489,7 +2562,7 @@ function pageLayout(page, viewport, designed) {
     cols: designed.cols, rows: designed.rows,
     at: (w) => landscapePlace(w) && placeWidget(w, designed.cols, designed.rows),
   };
-  if (hasUprightLayout(page, (w) => !!W[w.type])) return {
+  if (hasUprightLayout(page, (w) => !!widgetDef(w.type))) return {
     cols: UPRIGHT_COLS, rows: UPRIGHT_ROWS, at: uprightPlace,
   };
   // Automatic upright uses the landscape sizes, including widgets intentionally left off landscape.
@@ -2500,7 +2573,8 @@ function pageLayout(page, viewport, designed) {
 export function buildLayout() {
   const theme = applyTheme();
   const enabled = (cfg.pages || []).filter((p) => p.enabled !== false && Array.isArray(p.widgets));
-  const next = enabled.length ? enabled : FALLBACK_PAGES;
+  const ordered = orderPages(enabled.length ? enabled : FALLBACK_PAGES);
+  const next = ordered.pages;
   const viewport = gridForViewport(window.innerWidth, window.innerHeight, gridOptions());
   const portrait = viewport.portrait;
   const designed = designGrid(window.innerWidth, window.innerHeight, gridOptions());
@@ -2511,17 +2585,19 @@ export function buildLayout() {
   // Home Assistant address, which the dashboard widget reads once (of the address only the URL itself: the other
   // addresses to try, looked up again on the computer every few minutes, are read on each check), and the two
   // WorkBuddy switches that decide whether the sessions widget builds its light.
-  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
+  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
   if (key === layoutKey) { repaintWidgets(theme); return; }
   layoutKey = key;
   paintedTheme = theme;
   lastHour12 = h12;
   const prevId = pages[curPage]?.id;
   pages = next;
+  mainCount = ordered.main;
   for (const m of mounted) { try { m.inst.destroy?.(); } catch (_) {} }
   mounted = [];
   closeSheet();
   pager.replaceChildren();
+  ringShift = 0; // the new pages start in their own order
   // the old layout's backgrounds are gone: release their pictures and stop their requests
   for (const bg of photoBg.values()) {
     for (const u of bg.urls) URL.revokeObjectURL(u);
@@ -2538,11 +2614,11 @@ export function buildLayout() {
     }
     let glass = false;
     for (const w of p.widgets) {
-      const def = W[w.type];
+      const def = widgetDef(w.type);
       if (!def) continue;
       const at = layout.at(w);
       if (!at) continue;
-      const box = h('div', `w w-${w.type}${def.bare ? ' bare' : ' card'}`);
+      const box = h('div', `w w-${typeClass(w.type)}${def.bare ? ' bare' : ' card'}`);
       const appearance = PhoneBoxAppearance.resolve(cfg.display?.appearance, p.appearance, w.appearance);
       box.style.gridArea = `${at.y + 1} / ${at.x + 1} / span ${at.h} / span ${at.w}`;
       grid.appendChild(box);
@@ -2553,7 +2629,7 @@ export function buildLayout() {
       if (appearance.style === 'glass') glass = true;
       mounted.push({ pi, def: inst.needs ? { ...def, needs: inst.needs, always: inst.always ?? def.always } : def, inst, ctx, dirty: true });
     }
-    const sec = h('section', 'page', grid);
+    const sec = h('section', 'page' + (pi >= mainCount ? ' sub-page' : ''), grid);
     // a page with a glass widget draws the glass mesh behind it (appearance.css); the other pages keep their background
     sec.classList.toggle('has-glass', glass);
     // a page's own picture (photo background "A picture for this page"): drawn once, dimmed, over the wallpaper.
@@ -2585,7 +2661,7 @@ export function buildLayout() {
   // the cached settings, and the agent's may name another home page
   const kept = openedOnHome ? -1 : pages.findIndex((p) => p.id === prevId);
   const idx = kept >= 0 ? kept : homeIndex();
-  if (pagePaused && (pages.length < 2 || (pausedPageId && pages[idx]?.id !== pausedPageId))) {
+  if (pagePaused && (mainCount < 2 || (pausedPageId && pages[idx]?.id !== pausedPageId))) {
     pagePaused = false;
     pausedPageId = null;
   }
@@ -2596,7 +2672,11 @@ export function buildLayout() {
   requestAnimationFrame(() => setActive(true));
 }
 
-export function activeSet() { return new Set([curPage - 1, curPage, curPage + 1]); }
+export function activeSet() {
+  const n = mainCount;
+  // in a ring the first and last pages are neighbours too: the one that comes in under the finger is already up to date
+  return ringOn() && curPage < n ? new Set([(curPage + n - 1) % n, curPage, (curPage + 1) % n]) : new Set([curPage - 1, curPage, curPage + 1]);
+}
 export const pageOf = (kind) => mounted.filter((m) => m.pi === curPage && m.def.needs.includes(kind)).length > 0;
 export const anyNeeds = (kind) => mounted.some((m) => m.def.needs.includes(kind));
 
@@ -2853,7 +2933,7 @@ export function syncPagePauseUi() {
 
 /** Sets whether automatic page switching (idle return and rules) is paused. */
 export function setPagePaused(next, { feedback = false, resume = true } = {}) {
-  const val = !!(next && pages.length >= 2);
+  const val = !!(next && mainCount >= 2);
   if (val === pagePaused) return pagePaused;
   pagePaused = val;
   pausedPageId = pagePaused ? (pages[curPage]?.id ?? null) : null;
@@ -2872,19 +2952,29 @@ export function setPagePaused(next, { feedback = false, resume = true } = {}) {
 
 /** Toggles page-level switching pause with haptic and visual feedback. */
 export function togglePagePaused() {
-  if (pages.length < 2) return false;
+  if (mainCount < 2) return false;
   return setPagePaused(!pagePaused, { feedback: true });
+}
+
+/** The way back from a sub page, in the place of the dots (style.css shows it on a sub page only). */
+function subBackButton() {
+  const b = h('button', 'sub-back', makeSvg('', 'M15.4 5.4 14 4l-8 8 8 8 1.4-1.4L8.8 12z'), h('span', null, t('panel.subBack')));
+  b.type = 'button';
+  b.setAttribute('aria-label', t('panel.subBack')); // down a side edge only the arrow shows
+  b.addEventListener('click', (e) => { e.stopPropagation(); haptic(); leaveSubPage(); });
+  return b;
 }
 
 export function buildDots() {
   const dots = $('dots');
-  const hasPageDots = pages.length > 1;
+  const hasPageDots = mainCount > 1;
   document.body.classList.toggle('has-page-dots', hasPageDots);
+  const back = pages.length > mainCount ? subBackButton() : null;
   if (!hasPageDots) {
     pagePauseBtn = pageAllBtn = null;
-    dots.replaceChildren();
+    dots.replaceChildren(...(back ? [back] : []));
     dots.classList.remove('paused');
-    dots.hidden = true;
+    dots.hidden = !back;
     return;
   }
   pagePauseBtn = h('button', 'page-pause',
@@ -2913,8 +3003,8 @@ export function buildDots() {
     if (scrubbed) { scrubbed = false; return; } // the touch that opened the page bar
     openOverview();
   });
-  dots.style.setProperty('--n', pages.length);
-  dots.replaceChildren(...pages.map(dot), pageAllBtn, pagePauseBtn);
+  dots.style.setProperty('--n', mainCount);
+  dots.replaceChildren(...(back ? [back] : []), ...pages.slice(0, mainCount).map(dot), pageAllBtn, pagePauseBtn);
   dots.hidden = false;
   syncPagePauseUi();
   fitPageBar();
@@ -2965,48 +3055,186 @@ export function noteFrameTouch() { lastTouch = lastFrameTouch = Date.now(); }
 /** A quick sideways swipe inside a Custom HTML widget's frame (dir 1: next page, -1: previous), which the pager never
  *  sees: it turns the page as a swipe on the pager would, and wraps at either end like one. */
 export function frameSwipe(dir) {
-  if (pages.length < 2 || curPage < 0) return;
+  if (mainCount < 2 || curPage < 0) return;
   noteFrameTouch();
-  const i = curPage + dir;
-  if (i < 0) wrapTo(pages.length - 1, -1);
-  else if (i >= pages.length) wrapTo(0, 1);
-  else goPage(i);
+  if (curPage >= mainCount) return; // a swipe on a sub page goes nowhere
+  const base = navBase() < mainCount ? navBase() : curPage;
+  if (ringOn()) { ringCenter(); goPage((base + dir + mainCount) % mainCount, false, true); return; }   // raw: a swipe slides, it never fades
+  const i = base + dir;
+  if (i < 0) wrapTo(mainCount - 1, -1);
+  else if (i >= mainCount) wrapTo(0, 1);
+  else goPage(i, false, true);
 }
 /** The width of one page: the pager's, which a docked side page bar makes narrower than the window. */
 const pageWidth = () => pager.clientWidth || window.innerWidth;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
 
+let subOpen = -1; // the sub page that covers the pager, or -1
+/** Opens the sub page a key names, on this phone only. */
+export function openSubPage(id) {
+  const i = pages.findIndex((p) => p.id === id); // by id alone: resolvePage would read an id like "2" as a number
+  if (i < 0) return;
+  lastTouch = Date.now();
+  goPage(i, Math.abs(i - curPage) > 1);
+}
+/** Back from a sub page to the page its key was on, or home when that page is gone. */
+export function leaveSubPage() {
+  const way = subFrom;
+  let to = -1;
+  while (to < 0 && way.length) { const id = way.pop(); to = pages.findIndex((p) => p.id === id); }
+  lastTouch = Date.now();
+  if (to < 0) to = homeIndex();
+  goPage(to, true);
+  if (to >= mainCount) subFrom = way; // goPage took this for one more step forward
+}
+
+// ---- Pages in a ring (display.ringPages, #1666): past the last page the first one comes in under the finger, as an
+// ordinary page turn, and the other way round. The pages are never copied or moved in the DOM (their widgets would run
+// twice and Custom HTML frames would reload, #651): only their CSS `order` in the pager's flex row changes, so that the
+// page on screen has a neighbour on both sides. Page i sits in slot (i - ringShift) mod n, n being the
+// ordinary pages: the sub pages keep their own slots after them, and the ring never turns while one is open. Only goPage() and onScroll()
+// turn pages into slots and back: curPage, the dots, /api/goto, rules and the idle return keep the page's own index.
+// With reduced motion, e-ink or fewer than three pages the ring stays off and the wrap stays the jump it is.
+let ringShift = 0;
+export const ringOn = () => cfg.display?.ringPages === true && mainCount >= 3 && scrollBehavior() === 'smooth';
+export const slotOf = (i) => (ringShift && i < mainCount ? (i - ringShift + mainCount) % mainCount : i);
+const pageAt = (slot) => (ringShift && slot < mainCount ? (slot + ringShift) % mainCount : slot);
+/** How many page turns apart two pages are on screen. */
+const slotGap = (a, b) => Math.abs(slotOf(a) - slotOf(b));
+
+/**
+ * Turns the ring so page c sits in the middle slot, when it has reached the first or last one (or turns it back when
+ * the ring is off). The scroll position moves by the same number of pages in the same frame, so nothing on screen moves.
+ */
+function ringCenter(c = curPage) {
+  const n = mainCount;
+  if (c < 0 || c >= n) return;
+  let shift = 0;
+  if (ringOn()) {
+    const slot = slotOf(c);
+    if (slot > 0 && slot < n - 1) return; // a neighbour on both sides already
+    shift = (c - Math.floor((n - 1) / 2) + n) % n;
+  }
+  if (shift === ringShift) return;
+  ringShift = shift;
+  [...pager.children].forEach((sec, i) => { sec.style.order = shift ? String(slotOf(i)) : ''; });
+  pager.style.scrollSnapType = 'none'; // as in goPage(): a snap must not animate the jump
+  pager.scrollLeft = slotOf(c) * pageWidth();
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+}
+
+// The ring turns only once the pager has settled: no finger on the screen and no scroll for a moment. Turning it under a finger
+// or during a smooth scroll would move the page being dragged or the target of the scroll.
+let ringTimer = 0, ringFingers = 0;
+export function ringSettle() {
+  clearTimeout(ringTimer);
+  if (!ringOn() && !ringShift) return;
+  ringTimer = setTimeout(() => {
+    if (ringFingers > 0 || wrapping || subOpen >= 0) return;
+    const at = pager.scrollLeft / pageWidth();
+    if (Math.abs(at - Math.round(at)) < 0.02) ringCenter(pageAt(Math.round(at)));
+  }, 150);
+}
+
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
-export function goPage(i, instant = false) {
+let pageJumping = false, pageJumpGen = 0, pageJumpTarget = -1, pageJumpOut = null;   // a fade/zoom jump (below) is running
+/** Where relative navigation counts from: the page a running jump is heading to, else the page showing. */
+const navBase = () => pageJumpTarget >= 0 ? pageJumpTarget : curPage;
+/** Drops a pending fade/zoom jump: its out-animation is cancelled and its landing invalidated by generation. */
+function cancelPageJump() {
+  pageJumpGen++;
+  pageJumping = false;
+  pageJumpTarget = -1;
+  const out = pageJumpOut;
+  pageJumpOut = null;
+  out?.cancel();
+}
+/** The configured animation for programmatic page changes: the smooth scroll stays the default (#1044). */
+const pageAnimation = () => {
+  const mode = cfg.display?.pageAnimation;
+  return mode === 'fade' || mode === 'zoom' ? mode : 'slide';
+};
+export function goPage(i, instant = false, raw = false, auto = false) {
+  const pausedAtStart = pagePaused;   // for an automatic move: a pause started during its fade drops it (softGo's guard)
   i = Math.max(0, Math.min(pages.length - 1, i));
+  // a sub page lies over the ordinary pages instead of beside them, so there is nothing to slide past
+  const sub = i >= mainCount;
+  if (sub || curPage >= mainCount) instant = true;
+  if (!sub) subFrom = [];
+  else if (curPage >= 0 && i !== curPage) {
+    const seen = subFrom.indexOf(pages[i].id); // back to one that is already open below: its own way back stays
+    subFrom = seen >= 0 ? subFrom.slice(0, seen) : [...subFrom, pages[curPage].id];
+  }
   // only a move to another page: staying put (a resize, the current page's tile) must leave no mark behind
   goingTo = i !== curPage ? { page: i, until: Date.now() + 1500 } : null;
   if (i !== curPage) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
   if (curPage >= 0 && i !== curPage && pagePaused) setPagePaused(false, { feedback: false, resume: false });
-  if (!instant && scrollBehavior() === 'smooth') { pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
-  // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
-  pager.style.scrollSnapType = 'none';
-  pager.scrollLeft = i * pageWidth();
-  onScroll();
-  clearTimeout(snapTimer);
-  snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+  const jump = () => {
+    // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
+    pager.style.scrollSnapType = 'none';
+    subOpen = sub ? i : -1;
+    pager.classList.toggle('sub-open', sub);
+    document.body.classList.toggle('on-sub-page', sub);
+    [...pager.children].forEach((sec, n) => sec.classList.toggle('sub-on', n === subOpen));
+    pager.scrollLeft = sub ? 0 : slotOf(i) * pageWidth();
+    onScroll();   // turns the page, and ringSettle() inside it re-centres the ring if the page sits in an end slot
+    applyPageBar();
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+  };
+  // Fade/Zoom apply to every move a finger did not drag: a neighbouring dot tap, /api/goto, keys, rules and the
+  // idle return (softGo) all come through here, near or far. Fade or scale out, land in the page's ring slot, and
+  // come back in. A swipe's own landing (wrapTo, raw) keeps its slide, the smooth scroll below keeps slide's, and
+  // a sub page (or the way back from one) stays the instant move main gives it: it lies over the pages, not beside them.
+  const anim = pageAnimation();
+  if (!raw && !sub && curPage < mainCount && i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function') {
+    cancelPageJump();   // a newer request retargets the animation instead of sliding/jumping past a running one
+    pageJumping = true;
+    pageJumpTarget = i;
+    const gen = ++pageJumpGen;
+    const fade = anim === 'fade';
+    const out = pager.animate(fade ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }],
+      { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    pageJumpOut = out;
+    const swap = () => {
+      if (gen !== pageJumpGen) return;   // a newer jump (or a swipe) already landed: this landing is stale
+      if (auto && !pausedAtStart && pagePaused) {   // paused during the fade-out: drop the automatic switch, keep the pause
+        pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; out.cancel();
+        return;
+      }
+      jump();
+      const back = pager.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 180, easing: 'ease-out' });
+      out.cancel();
+      whenDone(back, () => { if (gen === pageJumpGen) { pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; ringSettle(); } });
+    };
+    whenDone(out, swap);
+    return;
+  }
+  if (!instant && scrollBehavior() === 'smooth') { cancelPageJump(); pager.scrollTo({ left: slotOf(i) * pageWidth(), behavior: 'smooth' }); return; }
+  cancelPageJump();
+  jump();
 }
 
 export function gotoPageRef(ref) {
   const n = resolvePage(ref);
   if (n < 0) return -1;
   lastTouch = Date.now();
-  goPage(n, Math.abs(n - curPage) > 1);
+  goPage(n, slotGap(n, curPage) > 1);
   return n;
 }
 
 /** The next or previous page from the computer (/api/goto/next, /api/goto/prev): the panel alone knows which page it
  *  shows, so the request carries no position of its own (#616). Like a swipe or an arrow key: it does not queue. */
 export function stepPage(dir) {
-  if (PREVIEW || pages.length < 2) return;
+  if (PREVIEW) return;
+  if (curPage >= mainCount) { leaveSubPage(); return; }
+  if (mainCount < 2) return;
   lastTouch = Date.now();
-  goPage(curPage + (dir === 'prev' ? -1 : 1), true);
+  const base = navBase() < mainCount ? navBase() : curPage;
+  goPage(Math.min(mainCount - 1, base + (dir === 'prev' ? -1 : 1)), true);
 }
 
 let procsSort = 'cpu';
@@ -3040,7 +3268,7 @@ export const resolvePage = (ref) => {
   return n >= 0 && n < pages.length ? n : -1;
 };
 // this device's own home page (Settings › Phones) comes before the global one
-export const homeIndex = () => { const id = cfg.homePage || cfg.display?.homePage; const i = id ? pages.findIndex((p) => p.id === id) : -1; return i >= 0 ? i : 0; };
+export const homeIndex = () => { const id = cfg.homePage || cfg.display?.homePage; const i = id ? pages.findIndex((p) => p.id === id) : -1; return i >= 0 && i < mainCount ? i : 0; };
 
 // ================================================================= calm page switching
 // Rules, webhooks and the idle return ask for a page instead of jumping to it. A request waits while you are using the
@@ -3060,9 +3288,11 @@ const pageLabel = (i) => { const p = pages[i]; return p ? `${p.icon || ''} ${p.t
 
 export function requestPage(d) {
   if (PREVIEW) return;
-  const page = resolvePage(d.page);
-  if (page < 0) return;
   const rule = d.rule || null;
+  // a rule stores a page id, and one like "2" is not the second page; everything else may also send a page number
+  const byId = rule ? pages.findIndex((p) => p.id === d.page) : -1;
+  const page = byId >= 0 ? byId : resolvePage(d.page);
+  if (page < 0) return;
   if (rule) {
     // the rule ended and came back before its "back" ran: just stay
     const back = navQueue.find((r) => r.kind === 'back' && r.rule === rule);
@@ -3101,13 +3331,14 @@ function idleDue() {
 
 function softGo(i) {
   if (i === curPage) return;
-  if (scrollBehavior() === 'auto' || Math.abs(i - curPage) === 1) { goPage(i); return; }
+  // with Fade/Zoom selected goPage's own animation is the transition, near or far; slide keeps the paths below
+  if (scrollBehavior() === 'auto' || pageAnimation() !== 'slide' || slotGap(i, curPage) === 1) { goPage(i, slotGap(i, curPage) > 1, false, true); return; }
   pager.classList.add('fade');
   const pausedBefore = pagePaused; // the Back key goes home through here while paused, and that must still work
   setTimeout(() => {
     pager.classList.remove('fade');
     if (pagePaused && !pausedBefore) return; // paused during the fade: this automatic switch is dropped
-    goPage(i, true);
+    goPage(i, true, true);   // softGo's own fade is the transition here: land raw at its invisible boundary
   }, document.body.dataset.theme === 'instrument' ? 180 : 320); // the length of #pager's fade in the theme's CSS
 }
 
@@ -3201,7 +3432,7 @@ export function pump() {
 // so a step that cannot happen now is skipped instead of waiting. Each step scrolls directly: no countdown
 // card, no vibration, no waking a dimmed panel, and it does not count as touching the panel.
 function rotationPages() {
-  const ids = pages.filter((p) => p && p.id && p.enabled !== false).map((p) => p.id);
+  const ids = pages.slice(0, mainCount).filter((p) => p && p.id && p.enabled !== false).map((p) => p.id);
   const want = dsp().rotationPages;
   // An explicit selection keeps the configured order; without one the panel order wins.
   const list = want && want.length ? want.filter((id) => ids.includes(id)) : ids;
@@ -3328,7 +3559,8 @@ export function flashTitle() {
 }
 
 export function onScroll() {
-  const p = Math.round(pager.scrollLeft / pageWidth());
+  ringSettle();
+  const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
   if (p === curPage) return;
   const prev = curPage;
   curPage = p;
@@ -3367,7 +3599,7 @@ export function openOverview() {
     t.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); goPage(i, true); });
     return t;
   };
-  $('ovGrid').replaceChildren(...pages.map(tile));
+  $('ovGrid').replaceChildren(...pages.slice(0, mainCount).map(tile));
   renderRulesBtn();
   renderAodBtn();
   renderGraphicsBtn();
@@ -3387,7 +3619,7 @@ export function openOverview() {
   oc.hidden = PREVIEW || !bridge?.connectionSettings;
   oc.replaceChildren(icon('wifi', 'm'), t('status.wiFi'));
   renderOverviewPcs();
-  $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(pages.length * 1.6))));
+  $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(mainCount * 1.6))));
   ov.hidden = false;
 }
 window.openOverview = openOverview;
@@ -3520,8 +3752,8 @@ function showPageBar() {
 }
 export function applyPageBar() {
   const mode = pageBarMode(), side = pageBarSide(), edge = controlsSide();
-  const docked = mode === 'bar' && pages.length > 1;
-  const shown = docked || (mode === 'auto' && pageBarOpen);
+  const docked = mode === 'bar' && mainCount > 1;
+  const shown = docked || (mode === 'auto' && pageBarOpen && curPage < mainCount); // on a sub page only Back shows, in the dots' own place
   const key = `${mode}|${side}|${docked}|${shown}|${edge}`;
   if (key === pageBarKey) return;
   const [wasMode, wasSide, wasDocked] = pageBarKey.split('|');
@@ -3583,7 +3815,8 @@ $('dots').addEventListener('pointerdown', (e) => {
   heldDots = false;
   scrubbed = false;
   clearDotsHold();
-  if (pages.length < 2 || dimmed || document.body.classList.contains('waking')) return;
+  if (e.target.closest('.sub-back')) return;
+  if (mainCount < 2 || dimmed || document.body.classList.contains('waking')) return;
   if (pageBarMode() === 'auto') {
     const opening = !$('dots').classList.contains('pagebar');
     showPageBar();
@@ -3649,7 +3882,7 @@ $('dots').addEventListener('click', (e) => {
   if (e.target.closest('.page-pause, .page-all')) return;
   const dot = e.target.closest('.dot');
   const i = dot ? +dot.dataset.i : -1;
-  if (i >= 0 && i !== curPage && i < pages.length) { haptic(); goPage(i, Math.abs(i - curPage) > 1); return; }
+  if (i >= 0 && i !== curPage && i < mainCount) { haptic(); goPage(i, slotGap(i, curPage) > 1); return; }
   openOverview();
 });
 
@@ -3668,7 +3901,7 @@ pager.addEventListener('pointermove', (e) => { if (pressAt && Math.hypot(e.clien
 // and swiping right on the first page wraps to the last page.
 let swipeStartX = 0;
 let swipeStartY = 0;
-let swipeStartPage = 0;
+let swipeStartSlot = 0;
 let swipeStartTime = 0;
 let swipeTracking = false;
 let swipeLastX = 0, swipeLastY = 0;
@@ -3688,17 +3921,18 @@ function swipeTurnsPage(el) {
 
 pager.addEventListener('touchstart', (e) => {
   swipeTracking = false;
-  if (e.touches.length !== 1 || pages.length < 2) return;
+  if (e.touches.length !== 1 || mainCount < 2 || curPage >= mainCount) return;
   // Dragging a slider, the volume bar, a list or the station carousel must never flip (or wrap) the page.
   // The position bar and the volume's cover let a quick swipe through (#881); a held drag on them is caught below.
   if (volDragging || e.target.closest?.('input, textarea, select, [contenteditable], .s-list, .vb, .radio-carousel-track, .ac-dial')
     || !swipeTurnsPage(e.target)) return;
   swipeStartX = e.touches[0].clientX;
   swipeStartY = e.touches[0].clientY;
-  swipeStartPage = curPage;
+  swipeStartSlot = slotOf(curPage);
   swipeStartTime = Date.now();
   swipeLastX = swipeStartX; swipeLastY = swipeStartY;
   swipeTracking = true;
+  cancelPageJump();   // a finger turning the page takes over from a fade/zoom still landing
 }, { passive: true });
 
 // the last place the finger was seen, for a swipe whose end comes as a touchcancel (#651)
@@ -3712,14 +3946,17 @@ pager.addEventListener('touchmove', (e) => {
 /** Wraps to the other end when a quick sideways swipe that began on the first or last page ended at (x, y). */
 function finishSwipe(x, y) {
   swipeTracking = false;
-  if (pages.length < 2 || heldDrag()) return;
+  if (mainCount < 2 || heldDrag()) return;
   const dx = x - swipeStartX;
   const dy = y - swipeStartY;
   const dt = Date.now() - swipeStartTime;
 
   if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-    if (dx < 0 && swipeStartPage === pages.length - 1 && curPage === pages.length - 1) wrapTo(0, 1);
-    else if (dx > 0 && swipeStartPage === 0 && curPage === 0) wrapTo(pages.length - 1, -1);
+    // at the row's real ends: in a ring the page is never there once the pager has settled, so this is the rare
+    // swipe that came before the ring could turn
+    const n = mainCount, slot = slotOf(curPage);
+    if (dx < 0 && swipeStartSlot === n - 1 && slot === n - 1) wrapTo((curPage + 1) % n, 1);
+    else if (dx > 0 && swipeStartSlot === 0 && slot === 0) wrapTo((curPage + n - 1) % n, -1);
   }
 }
 
@@ -3739,11 +3976,11 @@ function wrapTo(i, dir) {
   const out = pager.animate([{ transform: 'none', opacity: 1 }, { transform: at(-dir), opacity: 0 }],
     { duration: 120, easing: 'ease-in', fill: 'forwards' });
   const swap = () => {
-    goPage(i, true);
+    goPage(i, true, true);   // raw: wrapTo's own out/in slide above is the transition here
     const back = pager.animate([{ transform: at(dir), opacity: 0 }, { transform: 'none', opacity: 1 }],
       { duration: 180, easing: 'ease-out' });
     out.cancel();
-    whenDone(back, () => { wrapping = false; });
+    whenDone(back, () => { wrapping = false; ringSettle(); });
   };
   whenDone(out, swap);
 }
@@ -3825,8 +4062,12 @@ window.onAndroidKey = (k) => {
   recordInteraction();
   if (wasNight) return;
   if (!$('overview').hidden) closeOverview();
-  if (k === 'next') goPage(curPage + 1 >= pages.length ? 0 : curPage + 1, true);
-  else if (k === 'prev') goPage(curPage - 1 < 0 ? pages.length - 1 : curPage - 1, true);
+  if (curPage >= mainCount) { if (k === 'next' || k === 'prev') leaveSubPage(); }
+  else {
+    const base = navBase() < mainCount ? navBase() : curPage;
+    if (k === 'next') goPage(base + 1 >= mainCount ? 0 : base + 1, true);
+    else if (k === 'prev') goPage(base - 1 < 0 ? mainCount - 1 : base - 1, true);
+  }
 };
 // A TV remote or keyboard has no tap in AOD (#1321): an arrow, Enter (a remote's centre button) or Space shows the way
 // out and focuses it, so a second Enter ends AOD; Escape, Backspace or Back show it too and end AOD once it is showing.
@@ -3900,6 +4141,7 @@ window.onAndroidBack = () => {
   if (closeCameraView()) return;
   if (!$('overview').hidden) closeOverview();
   else if (sheet) closeSheet();
+  else if (curPage >= mainCount) leaveSubPage();
   else if (curPage !== homeIndex()) goPage(homeIndex(), true);
   else openOverview();
 };
@@ -3926,6 +4168,7 @@ window.addEventListener('pointerdown', (e) => {
   onTouchBegin(e);
 }, { passive: true, capture: true });
 window.addEventListener('touchstart', (e) => {
+  ringFingers = e.touches?.length || 0; // the ring waits for every finger, on the pager or on the dots
   if (dimmed) wakeFromDim();
   const list = e.changedTouches?.length ? e.changedTouches : e.touches;
   const nav = isNavControl(e);
@@ -3978,6 +4221,8 @@ window.addEventListener('touchmove', (e) => {
   if (!nightOn) recordInteraction();
 }, { passive: true, capture: true }));
 ['touchend', 'touchcancel'].forEach((ev) => window.addEventListener(ev, (e) => {
+  ringFingers = e.touches?.length || 0;
+  ringSettle();
   const ended = e.changedTouches?.length ? e.changedTouches : null;
   let releasedNonNav = false;
   if (ended) {
@@ -4554,6 +4799,8 @@ export function applyDisplay() {
   document.body.style.setProperty('--global-tile-fill', String(Math.max(0, Math.min(100, fill)) / 100));
   document.body.classList.toggle('no-shadows', d.noShadows === true);
   if (langChanged) { buildLayout(); renderApproval(); }
+  ringSettle(); // the ring switched on or off, or reduced motion changed under it
+  setActive(); // and pages that just became (or stopped being) neighbours catch up
   renderRulesBtn();
   if (PREVIEW || !bridge) return;
   try { bridge.setLanguage?.(I18n?.getPref() || 'auto'); } catch (_) {}
@@ -4599,8 +4846,7 @@ export async function loadConfig() {
       }
       loadWeather();
     }
-    // A settings change can leave the existing keys mounted with failed image requests.
-    pager.querySelectorAll('.key').forEach((key) => key._shortcutIconAttempt?.retry?.());
+    pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
   } catch (_) {}
 }
 
@@ -4944,10 +5190,10 @@ if (PREVIEW) {
     applyDisplay();
     const wk = JSON.stringify(cfg.weather);
     if (wk !== weatherKey) { weatherKey = wk; loadWeather(); }
-    // the editor's page index counts hidden pages too; the panel only has the shown ones
+    // the editor's page index counts hidden pages too, and its sub pages stand where you put them
     const list = cfg.pages || [], sel = list[e.data.page];
     const shown = (p) => p.enabled !== false && Array.isArray(p.widgets);
-    const i = sel && shown(sel) ? list.slice(0, e.data.page).filter(shown).length : -1;
+    const i = sel && shown(sel) ? orderPages(list.filter(shown)).pages.indexOf(sel) : -1;
     if (i >= 0 && i !== curPage) goPage(i, true);
   });
   window.parent.postMessage({ type: 'phonebox-preview-ready' }, location.origin);

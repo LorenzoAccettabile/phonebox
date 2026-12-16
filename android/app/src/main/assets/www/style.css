@@ -136,6 +136,12 @@ button { font: inherit; color: inherit; background: none; border: 0; }
 }
 /* Widget coordinates are saved from the left edge in both the panel and the editor. */
 /* The pager scrolls by positive offsets (page i at i × width), so it stays left to right as well. */
+/* A sub page (opened by a key) lies over the pager at its full size, so its widgets measure as they do on any page. */
+.page.sub-page { position: absolute; top: 0; left: 0; width: 100%; scroll-snap-align: none; }
+.page.sub-page:not(.sub-on), #pager.sub-open > .page:not(.sub-on) {
+  visibility: hidden; opacity: 0; pointer-events: none; /* opacity: a camera picture sets its own visibility */
+}
+#pager.sub-open { overflow-x: hidden; }
 [dir="rtl"] #pager { direction: ltr; }
 [dir="rtl"] #pager > .page { direction: rtl; }
 [dir="rtl"] .grid, [dir="rtl"] .ov-map { direction: ltr; }
@@ -170,7 +176,26 @@ button { font: inherit; color: inherit; background: none; border: 0; }
 #dots .dot:focus-visible i { box-shadow: 0 0 0 1.5px var(--accent, #fff); }
 #dots .dot.aim i { background: rgba(255, 255, 255, 0.9); transform: scale(1.5); }
 #dots i { transition: width .25s, background .25s, transform .15s; }
-body.dots-hidden #dots { display: none; }
+body.dots-hidden:not(.on-sub-page) #dots { display: none; }
+/* on a sub page the way back takes the place of the dots, also when the dots are turned off; a page bar that is always
+   shown keeps its pages beside it */
+.sub-back {
+  display: none; align-items: center; gap: 3px; flex: none; height: 30px; padding: 0 14px 0 9px; margin: 3px 0;
+  border: 1px solid var(--line); border-radius: 999px; background: rgba(14, 17, 22, 0.94); color: var(--text);
+  font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; touch-action: manipulation;
+}
+.sub-back svg { width: 14px; height: 14px; fill: currentColor; pointer-events: none; }
+.sub-back:focus-visible { outline: none; box-shadow: 0 0 0 1.5px var(--accent, #fff); }
+body.on-sub-page .sub-back { display: inline-flex; }
+body.on-sub-page:not(.pagebar-docked) #dots > :not(.sub-back) { display: none; }
+#dots.pagebar .sub-back { height: 40px; margin: 0; border-radius: 12px; }
+#dots.dots-vertical .sub-back { width: 30px; padding: 0; margin: 0 3px; justify-content: center; }
+#dots.dots-vertical .sub-back span { display: none; }
+/* room for it, on the edge where it stands; a page padding of your own (appearance.js) reads the same --sub-clear-* */
+body:not(.pagebar-docked):not(.controls-top):not(.controls-left):not(.controls-right) .page.sub-page { --sub-clear-bottom: 40px; padding-bottom: max(var(--sub-clear-bottom), var(--shift-clear-bottom, 0px)); }
+body.controls-top:not(.pagebar-docked):not(.controls-left):not(.controls-right) .page.sub-page { --sub-clear-top: 40px; padding-top: max(var(--sub-clear-top), var(--shift-clear-top, 0px)); }
+body.controls-left:not(.pagebar-docked):not(.controls-top) .page.sub-page { --sub-clear-left: calc(env(safe-area-inset-left) + 40px); padding-left: max(var(--sub-clear-left), var(--shift-clear-left, 0px)); }
+body.controls-right:not(.pagebar-docked):not(.controls-top) .page.sub-page { --sub-clear-right: calc(env(safe-area-inset-right) + 40px); padding-right: max(var(--sub-clear-right), var(--shift-clear-right, 0px)); }
 /* the page bar (Settings › Display › Page navigation): the same buttons with the page's icon and name */
 #dots .dot-ic, #dots .dot-nm { display: none; }
 #dots.pagebar {
@@ -526,9 +551,19 @@ body.night #navCard, body.night #navChip { display: none; }
 .art-wrap img.on + .art-ph { opacity: 0; }
 .m-text { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
 .m-app { display: flex; align-items: center; gap: 5px; font-size: clamp(9px, 4.5cqh, 13px); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--ambient)); font-weight: 600; }
-.m-swap { position: absolute; top: clamp(6px, 3cqh, 12px); right: clamp(8px, 2.5cqw, 14px); z-index: 1; display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
+.m-head-actions { position: absolute; top: clamp(6px, 3cqh, 12px); right: clamp(8px, 2.5cqw, 14px); z-index: 2; display: inline-flex; align-items: center; gap: 6px; }
+[dir="rtl"] .m-head-actions { right: auto; left: clamp(8px, 2.5cqw, 14px); }
+.m-phone-players { display: inline-flex; align-items: center; gap: 4px; padding: 2px 3px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(var(--ambient), .28); }
+.m-phone-players[hidden] { display: none; }
+.m-pbtn { position: relative; width: 24px; height: 24px; padding: 0; border-radius: 999px; border: 1.5px solid transparent; background: rgba(255,255,255,.08); color: var(--text); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: .55; transition: opacity .15s, border-color .15s, transform .12s; overflow: hidden; -webkit-tap-highlight-color: transparent; }
+.m-pbtn:active { transform: scale(.92); }
+.m-pbtn.active { opacity: 1; border-color: rgb(var(--ambient)); box-shadow: 0 0 0 1px rgba(var(--ambient), .35); }
+.m-pbtn.playing::after { content: ''; position: absolute; right: 1px; bottom: 1px; width: 6px; height: 6px; border-radius: 999px; background: rgb(var(--ambient)); box-shadow: 0 0 0 1px rgba(0,0,0,.65); }
+.m-pbtn-img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 999px; }
+.m-pbtn-txt { font-size: 11px; font-weight: 700; line-height: 1; }
+.art-wrap.art-openable { cursor: pointer; }
+.m-swap { display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
 .m-swap[hidden] { display: none; }
-[dir="rtl"] .m-swap { right: auto; left: clamp(8px, 2.5cqw, 14px); }
 .m-swap svg { width: 1.5em; height: 1.5em; padding: .25em; border-radius: 999px; fill: currentColor; opacity: .55; box-sizing: content-box; }
 .m-swap .sw-pc { background: rgb(var(--ambient)); color: #000; opacity: 1; }
 .m-swap.phone .sw-pc { background: none; color: inherit; opacity: .55; }
@@ -580,6 +615,10 @@ body.night #navCard, body.night #navChip { display: none; }
 .vol-val { font-size: 11px; color: var(--muted); width: 22px; text-align: right; }
 /* the slider is reached through a cover that waits for a held press (#881), so a swipe across it turns the page */
 .vol-slide { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; }
+.m-skips { display: flex; gap: 4px; justify-content: center; margin-top: 2px; }
+.m-skip { flex: 0 0 auto; min-width: 44px; padding: 4px 8px; border-radius: 999px; border: 1px solid #ffffff20; background: #ffffff0d; color: inherit; font: inherit; font-size: 11px; cursor: pointer; touch-action: manipulation; }
+.m-skip:active { background: var(--accent,#60a5fa); color: #111827; }
+.m-skip:disabled { opacity: .35; cursor: default; }
 .vol-slide .volr { pointer-events: none; }
 .vol-guard { position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; touch-action: pan-x pan-y; cursor: pointer; }
 .volume-unavailable .vol-guard { pointer-events: none; }
@@ -596,7 +635,7 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px;
 .offline-msg b { font-size: 15px; color: var(--text); font-weight: 600; }
 body.offline .offline-msg { display: flex; }
 body.offline .w-media.phone-song .offline-msg { display: none; }
-@container (max-height: 150px) { .w-media .m-progress { display: none; } }
+@container (max-height: 150px) { .w-media .m-progress { display: none; } .w-media .m-skips { display: none; } }
 @container (max-height: 110px) { .w-media .m-top { display: none; } .w-media { justify-content: center; } }
 /* These widths are the widget's content box, so its inner padding counts against them. The transport buttons take
    150px and the volume row 68px plus the slider: a narrow widget drops the number first and keeps a 32px slider (#858). */
@@ -1295,6 +1334,9 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-cap { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pf-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .html-frame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
+/* a plugin widget (#40): its frame fills the card, and the start-up self-test frame is one invisible pixel (old Chromium: no shorthand for the offsets) */
+.w-plugin { overflow: hidden; }
+.plugin-selftest { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; overflow: hidden; pointer-events: none; }
 .w-batteries { padding: 6px 12px; display: flex; flex-direction: column; gap: 4px; }
 .w-batteries .w-title { color: #4ade80; }
 .bt-list { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-x pan-y; overscroll-behavior-y: contain; scrollbar-width: thin; display: flex; flex-direction: column; justify-content: space-evenly; gap: 2px; }
@@ -2879,7 +2921,7 @@ body[data-theme="white"] {
   --cpupower: #4a6810;
   color-scheme: light;
 }
-body[data-theme="white"] :is(#dots.pagebar, #dots.paused, #overview, .ov-tile, #ptitle, #wake .note,
+body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, .ov-tile, #ptitle, #wake .note,
   #navCard, #navChip, .toast, .p-sheet, .ap-card, .session-panel, .session-panel-head, .ap-detail, .ap-custom input) {
   background: var(--bg);
 }
@@ -2902,6 +2944,13 @@ body[data-theme="white"] :is(.t-label, .s-label, .m-row span:last-child, .ct-n, 
 }
 .chart-swatch { display: inline-block; width: 28px; height: 8px; margin-inline-end: 4px; vertical-align: middle; }
 body[data-theme="white"] .scrub-tip { background: var(--bg); border-color: var(--line); }
+/* The listening indicator floats over card edges and artwork. Keep its surface opaque. */
+body[data-theme="white"] .pb-listen-sign,
+body.e-ink .pb-listen-sign {
+  background: var(--bg);
+  color: var(--text);
+  border-color: currentColor;
+}
 body[data-theme="white"] .mq-go { color: var(--bg); }
 body[data-theme="white"] :is(.chip, .deck-channel, .deck-button, .deck-hold, .radio-card) {
   background: var(--card-hi);

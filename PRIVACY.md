@@ -15,6 +15,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   settings page in your browser; other requests get the settings without them. This is not a login: a program running on
   this computer can imitate the page (see [SECURITY.md](SECURITY.md)). Private addresses you enter (calendars, feeds,
   cameras with their passwords) and your shortcuts' commands are not left out.
+- **Output selection pictures** are stored in `icons/outputs` next to `config.json` and shared only with your
+  connected phone or paired browser panel when a saved widget uses them.
 - **Wallpaper and page pictures**: the wallpaper (Settings › Display) and the pictures you choose for a page's photo
   background (Settings › Pages, **A picture for this page**) are kept next to `config.json` (`wallpaper.<ext>` and
   `page-pictures/<page id>.<ext>`) and sent only to your own phone over USB or the paired Wi-Fi link: the wallpaper
@@ -24,6 +26,20 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   once (a file held open by another program) is no longer sent, and the deletion is retried the next time that page's
   picture is requested or the settings are saved. If even a marker for it can't be written, it is still not sent for the
   rest of that run.
+- **Plugins**: a plugin you install in **Settings › Plugins** is kept in `<config dir>/plugins/<id>` on this computer, and
+  what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
+  plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
+  pages and pictures, its declared reads and its own widget texts) sent only to your own phone over USB or the paired Wi-Fi
+  link, and to a browser you paired for the browser panel (the same list of paths as a phone), when a page that phone or
+  browser shows uses one of its widgets: the agent announces and serves a plugin only for the pages of the device that asks.
+  The Settings preview names no device, so it sees all pages, and runs the plugin in the browser on this computer. On the phone a plugin gets only the pushed values and readings it lists,
+  shown to you before you switch it on (each reading whole: the playing media includes the album and the length), plus its own
+  widget options. It cannot reach the computer or other widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
+  settings, and what you type into it, off your phone through side channels browsers leave open (WebRTC from a frame it adds
+  itself, and the DNS and connection hints, are not closed); install plugins only from
+  people you trust. A plugin that lists the playing media (app, title and artist) is marked as reading personal data when
+  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, or cannot restart a panel that a
+  plugin freezes (iOS, and Android before 10), plugins are off and their widgets say so.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **Command Code account**: if you use the Command Code quota card, the agent reads the account summary the Command Code app
@@ -207,6 +223,21 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   result or a failed tool) and keeps nothing else: no command, output, file content or prompt is stored, logged or
   sent. The phone gets only that state on the session's row. *Remove hook* takes the hooks out, and while they are not
   installed the agent drops anything sent to that address unread.
+- **MCP questions (Windows)** are off by default. Copying the private address creates a random key
+  beside the config and puts the address on the Windows clipboard, marked sensitive. Only give it to
+  trusted clients. A client can send the key in the URL or as a bearer token. A saved URL may show up
+  in client listings. Processes can inherit a token stored in an environment variable. Any local program
+  with the key can ask a question over loopback and receive its own reply. A separate switch allows free
+  text. The paired phone clears the question when the card closes and the answer after the confirmation
+  fades. PhoneBox never logs or saves question or answer text. The client may keep the URL and send
+  answers to a model provider or save them in chat history.
+  Expanding **Manage Codex MCP** checks the local Codex CLI version, then runs
+  `codex mcp get phonebox --json` on supported versions. **Install MCP** creates
+  the key if needed and uses `codex mcp add` to save the loopback URL and the name `PHONEBOX_MCP_KEY`
+  in the CLI profile. You supply the key when starting Codex. PhoneBox never sets a Windows environment
+  variable or includes the key in the command line. **Remove MCP** removes the matching profile entry
+  after confirmation. The key file and permission hooks stay in place.
+  No new external service is contacted by PhoneBox. Turn off MCP questions in Settings to stop requests.
 - **Answer Claude Code's questions** (off by default): with Settings › General › "Answer Claude Code's questions on
   the phone" on, a Claude Code question (the `AskUserQuestion` tool, through the permission hook) that has one question
   and one set of choices is shown with its choices as buttons. The phone gets the question, the choices and their
@@ -341,7 +372,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   `~/.local/state/opencode/service.json`; that password never leaves the computer. Only session metadata is requested
   (the folder, title, model, token counters, start and update times and the outcome); prompts, replies and tool
   arguments are never fetched, and sessions older than three hours are ignored. A stopped WSL distro is never started
-  for this. Titles reach the phone only while Settings › General › "Show OpenCode session titles" is also on;
+  for this. OpenCode run in a terminal has no background service, so the agent also opens OpenCode's own database
+  (`~/.local/share/opencode/opencode.db`, or under `$XDG_DATA_HOME`) read-only, never writing or checkpointing it,
+  and reads the same metadata from its session table, plus the role, finish reason, error name and completion
+  time of each recent session's newest message, and the update times of that message's parts, to tell a working
+  session from an idle one; message text, prompts, tool output and the accounts and credentials stored in that file
+  are never selected, and the title column is read only while titles are shared. Titles reach the phone only while
+  Settings › General › "Show OpenCode session titles" is also on;
   otherwise the widget shows the project folder. The data goes only to your phone over the same local USB / paired
   Wi-Fi link as other panel data.
 - **OpenCode permission prompts and questions (off by default):** when OpenCode's background service asks for
@@ -414,7 +451,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   computer plays; the choice is kept on the phone for that widget and wins over the automatic order from then on (a
   saved computer choice keeps the computer's side shown, even when it plays nothing). Its buttons then control that app
   on the phone. The song stays on the phone: it is not sent to the computer,
-  stored, or logged, and nothing is read from notifications for it.
+  stored, or logged, and nothing is read from notifications for it. While it is on, the app also reads the names and
+  icons of the media players installed on the phone and keeps the package name of the pinned one, and a tap on a player
+  starts playback or opens its app; all of it stays on the phone.
   While it is on, the app also keeps the play queue that app publishes on its media session (each track's title and
   artist, the queue's name and which track plays) and hands it to a **Phone queue** widget while that widget is on
   the panel; a tap on a track asks that app to play it, and only a track in that queue can be asked for. The queue is
@@ -529,7 +568,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   presses a key (moving between desktops or pages). While you gesture, the agent reads the Mac's Trackpad, `com.apple.dock`
   and `com.apple.symbolichotkeys` preferences (at most once every 2 seconds) to do what your own trackpad would do. Only
   the gesture settings are kept, in memory, and nothing is stored or sent.
-- **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), a running Antigravity language server
+- **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), MSI Afterburner's monitoring
+  shared memory (read only, for the CPU temperature and power while LibreHardwareMonitor isn't running; PhoneBox has no
+  switch of its own for it: it stops while Afterburner isn't running or LibreHardwareMonitor answers), a running Antigravity language server
   (loopback, over HTTP or HTTPS), the Docker / Podman socket, OBS WebSocket and the Discord desktop app's local connection (a named pipe
   or socket on this computer) are local connections.
 
@@ -672,6 +713,7 @@ only while a page shows it.
 | Cline quota (off by default) | Only while an enabled page shows Cline quotas (a Quotas or CodexBar widget whose providers include Cline); Cline is not in the default provider list, so nothing is asked until you tick it in **Settings › General › AI quotas & CodexBar** or pick it in a widget, and the Cline CLI is signed in on this computer. `api.cline.bot/api/v1/users/{accountId}/balance` every 5 minutes after a successful check (sooner after a failed one, as often as every 30 seconds while the network is down), and `api.cline.bot/api/v1/users/me/plan` for the plan name, only after a balance reply that holds a balance, at most every 6 hours per account after a lookup that worked and at most every 30 minutes (or as long as Cline asks) after one that failed (that request gives up after 2 seconds). To stop the requests, untick Cline there and take it out of the provider list of each widget that has its own | Only the bearer token of the Cline CLI sign-in: the access token in the CLI's own settings file (`~/.cline/data/settings/providers.json` by default; `CLINE_PROVIDER_SETTINGS_PATH` names the file itself, `CLINE_DATA_DIR` the data folder and `CLINE_DIR` its parent, `~/.cline`), read-only. PhoneBox never refreshes it, never logs it and never sends it to the phone. Cline returns the balance left and the plan name, which reach the phone on the quota card |
 | Mistral Vibe quota | Only while an enabled page shows Vibe quotas (a Quotas or CodexBar widget, or a Clock with its status line, whose providers include Vibe, or a Quota ring set to Vibe) and the Vibe CLI is signed in on this computer. `api.mistral.ai/v1/billing/subscription` and `api.mistral.ai/v1/billing/budget` every 3 minutes after a successful check (sooner after a failed one, as often as every 30 seconds while the network is down; later when Mistral asks it to wait). Remove those widgets, or take Vibe out of their providers, to stop the requests | The credential resolved in this order: 1. `MISTRAL_API_KEY` environment variable, 2. `$VIBE_HOME/.env` (`~/.vibe/.env` by default), 3. OS keyring entry service `ai.mistral.vibe`, account `MISTRAL_API_KEY` (macOS: Keychain; Windows: Credential Manager; Linux: Secret Service when available). Read-only, PhoneBox never refreshes it, never logs it and never sends it to the phone |
 | Codex live quota (opt-in) | Off by default until turned on in **Settings › General › AI quotas & CodexBar › Read live Codex quotas with the Codex CLI**, and only while Codex is selected in the provider list and fresh CodexBar data is unavailable. This also serves custom widgets that read the quota API. Runs the local `codex` CLI (`codex app-server`), which contacts its configured OpenAI/ChatGPT endpoints (by default `chatgpt.com` / `api.openai.com`) about every 3 minutes, backing off up to 30 minutes on failure. Turn off by unchecking **Read live Codex quotas with the Codex CLI** | PhoneBox sends only `initialize` metadata and `account/rateLimits/read` over local stdio (no prompt or thread) and never reads or logs credentials; the Codex CLI uses its own sign-in and may refresh and rewrite `~/.codex/auth.json` |
+| Win-CodexBar cost overview (Windows, off by default) | `models.dev` (`https://models.dev/api.json`), only while `codexbar-cli.exe` is installed and an enabled page has a CodexBar or AI quotas widget with **Include cost overview card** on. PhoneBox schedules `codexbar-cli cost --provider both --days 30 --format json` every 20 minutes after a success (5 minutes after a failure), plus extra runs on `/api/refresh`. With OpenCodex log import enabled and pricing targets present (subject to its attempt-rate limit), Win-CodexBar fetches the catalog when its pricing cache is missing/stale (24 h+) or at least 15 minutes old and missing an exact pricing target. Turn off **Include cost overview card** (or remove the widget / disable its page) to stop these runs | A plain `GET` from `codexbar-cli` for the public model pricing catalog; PhoneBox does not send it, and no usage logs or credentials are uploaded |
 | Discord widget | `discord.com/api/oauth2/token`, once at login and when the token needs renewing; `cdn.discordapp.com`, once per server icon and avatar shown (the agent fetches them, the phone never contacts Discord; the rest goes through the Discord app on this PC, locally). Turn off in **Settings › General › Discord** | The application's client ID and secret, and the one-time login code or the saved refresh token; for images only the image's id and hash, which Discord already knows. For favourite servers and channels the names and avatars of the people in voice channels you are not in reach the phone too (read from the Discord app on this PC, kept in memory only). With screen share on (off by default) and a Discord widget's **Control** on, the names of the apps with a window on this PC (Windows only) with their process IDs, and the name of what you share, go to the phone while its share view is open, and the phone sends back the process ID of the app you pick (the name of what you share goes with that view only). The current-channel bar's own **Control** gets only whether you share, for its Live badge and Stop button, never the app list or the name; no game list is fetched. With the read-only chat on (off by default), these reach the phone, read from the Discord app on this PC: the text of the messages in the channel shown and the names and avatars of their authors, the names of your servers and their text channels, and, in a direct or group call, the messages of that conversation; while a **Discord quick view** widget is on screen, it polls the active chat (the channel chosen in the Discord widget, or the voice channel / direct or group call you are in) every 5 seconds without opening the chat tab. For the **Discord ping ticker**, notification message text is off by default: unless **Show message text** is on (or a Discord widget with **Notifications** on is on an enabled page), only the author and channel reach the phone. Per-widget clear timestamps for quick view and ping ticker stay in the phone's local storage. All message and notification content is kept in memory only, never in a file or the log |
 | Steam friends and activity | `api.steampowered.com`, only while Steam is enabled and an enabled page contains either widget. Clear the API key, turn off Steam, or remove both widgets to stop requests | The API key in the request header; your SteamID64 for the friend-list request; your custom profile name as `vanityurl` only when you save it; and friend SteamIDs in player-summary batches. Steam returns names, avatars, presence and public game details. The activity list is built from successive polls and stays in memory only |
 | Steam avatars | `*.steamstatic.com` and `steamcdn-a.akamaihd.net`, only when the agent fetches an avatar shown by either widget. Clear the API key, turn off Steam, or remove both widgets to stop requests | A request to the avatar URL Steam returned (including its image hash); the Web API key and SteamID64 are not sent to these image hosts |
