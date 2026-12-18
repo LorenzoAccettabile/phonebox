@@ -254,7 +254,9 @@ public sealed class MediaMonitor : BackgroundService
             // by the song's tags (the empty url is the same for every such song)
             var localFile = OperatingSystem.IsMacOS() && string.IsNullOrEmpty(art) && snap.App == "Spotify";
             // the option is part of the key: turned on during a song, the cover is looked up; turned off, it goes
-            if (localFile) artKey = (LocalArtWanted() ? "local\n" : "local-off\n") + snap.Title + "\n" + snap.Artist + "\n" + snap.Album;
+            // read once per poll: the key and the lookup must agree when Settings saves in between
+            var wanted = localFile && LocalArtWanted();
+            if (localFile) artKey = (wanted ? "local\n" : "local-off\n") + snap.Title + "\n" + snap.Artist + "\n" + snap.Album;
             var trusted = OperatingSystem.IsLinux() && IsTrustedArtOrigin(art, _config?.Get().MediaArtworkOrigin);
             // a local server's artwork that could not be read (the server was restarting) is tried again after a wait
             // that grows to five minutes; a picture that was read is kept, and public artwork is not asked for again
@@ -265,7 +267,7 @@ public sealed class MediaMonitor : BackgroundService
                 _artUrl = artKey;
                 _trustedArt = trusted;
                 // AppleScript gives a streamed song's artwork url at once: an empty one is a local file, so no grace here
-                var loaded = localFile ? await LocalArtAsync("applescript", snap.Title, snap.Artist, snap.Album) : await LoadArt(art, trusted);
+                var loaded = localFile ? await LocalArtAsync(wanted, "applescript", snap.Title, snap.Artist, snap.Album) : await LoadArt(art, trusted);
                 if (loaded is null && trusted && !string.IsNullOrEmpty(art))
                 {
                     _artBackoff = Math.Min(300_000, _artBackoff == 0 ? 10_000 : _artBackoff * 2);
@@ -861,17 +863,17 @@ public sealed class MediaMonitor : BackgroundService
     /// </summary>
     private AlbumArt? LocalArt(string artKey, string title, string artist, string album)
     {
-        var lookup = StartLocalArt(artKey, title, artist, album);
+        var lookup = StartLocalArt(LocalArtWanted(), artKey, title, artist, album);
         return lookup is { IsCompletedSuccessfully: true } ? lookup.Result : null;
     }
 
     /// <summary>The same for the AppleScript reader, which waits for the lookup (at most <see cref="LocalArtDeadline"/>).</summary>
-    private async Task<AlbumArt?> LocalArtAsync(string artKey, string title, string artist, string album) =>
-        StartLocalArt(artKey, title, artist, album) is { } lookup ? await lookup : null;
+    private async Task<AlbumArt?> LocalArtAsync(bool wanted, string artKey, string title, string artist, string album) =>
+        StartLocalArt(wanted, artKey, title, artist, album) is { } lookup ? await lookup : null;
 
-    private Task<AlbumArt?>? StartLocalArt(string artKey, string title, string artist, string album)
+    private Task<AlbumArt?>? StartLocalArt(bool wanted, string artKey, string title, string artist, string album)
     {
-        if (!LocalArtWanted()) { _macLocalArtKey = ""; return null; }
+        if (!wanted) { _macLocalArtKey = ""; return null; }
         var key = artKey + "\n" + title + "\n" + artist + "\n" + album;
         if (_macLocalArtKey == key && LocalArtLookup is { } running) return running;
         _macLocalArtKey = key;

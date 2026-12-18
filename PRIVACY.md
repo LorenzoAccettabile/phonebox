@@ -145,7 +145,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   Spotify's Local Files, but also a streamed song whose cover does not come), the agent searches your home folder with
   Spotlight (`mdfind`) for an audio file with the title, artist and album shown, skipping iCloud Drive and other cloud
   folders, and reads the picture embedded in its tags. Nothing is written; only the picture goes to your paired phone,
-  like any other cover. Turn the option off and nothing is searched.
+  like any other cover. Turn the option off and nothing is searched. Reading a file in `~/Music` brought up
+  no macOS question in testing; a file in Documents, Downloads or Desktop may make macOS ask once whether PhoneBox may
+  read that folder.
 - **Game library**: the Game library widget reads Steam's own files on this computer (the installed games' manifests,
   `localconfig.vdf` for when each was last played, covers from Steam's library cache, and the game running now). On
   Windows it also reads what the Epic Games Launcher (its manifests), the EA app, GOG Galaxy, Ubisoft Connect and the

@@ -19,6 +19,10 @@ internal static class LocalFileArt
     private const int Candidates = 5;
 
     /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it.</summary>
+    /// <summary>A picture frame or block larger than this holds a picture over <see cref="MediaMonitor.MaxArtBytes"/>: it is not read.
+    /// The margin is for its other fields (MIME type, description, the ID3 data length and unsynchronisation).</summary>
+    internal const int MaxPictureBlock = MediaMonitor.MaxArtBytes + MediaMonitor.MaxArtBytes / 4 + 64 * 1024;
+
     internal static readonly string[] CloudFolders = ["Library/Mobile Documents", "Library/CloudStorage"];
 
     /// <summary>The cover of the first audio file in the home folder with these tags, or null; gives up when <paramref name="ct"/> ends.</summary>
@@ -42,8 +46,10 @@ internal static class LocalFileArt
 
     internal static bool InCloudFolder(string path, string home)
     {
-        var full = Path.GetFullPath(path);
-        return CloudFolders.Any(f => full.StartsWith(Path.Combine(home, f) + "/", StringComparison.OrdinalIgnoreCase));
+        // one separator on both sides: Path.GetFullPath gives backslashes on Windows
+        static string Norm(string p) => Path.GetFullPath(p).Replace('\\', '/');
+        var full = Norm(path);
+        return CloudFolders.Any(f => full.StartsWith(Norm(Path.Combine(home, f)).TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>A Spotlight query for audio with exactly these tags (case-insensitive); an empty tag is not asked for.</summary>
@@ -138,7 +144,8 @@ internal static class LocalFileArt
                 _ => BinaryPrimitives.ReadUInt32BigEndian(tag.AsSpan(at + 4, 4)),
             };
             if (frameSize <= 0 || pos + frameHeader + frameSize > tag.Length) break; // an oversize length: the rest is not frames
-            if (id is "APIC" or "PIC" && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
+            // a picture frame too large for any picture the phone is sent is not copied at all
+            if (id is "APIC" or "PIC" && frameSize <= MaxPictureBlock && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
                 && ApicPicture(body, version == 2) is var (type, data) && MediaMonitor.SniffImageMime(data) is not null)
             {
                 if (type == 3) return data; // the front cover
@@ -219,7 +226,7 @@ internal static class LocalFileArt
             var next = file.Position + length;
             if (next > file.Length) break;
             // PICTURE: its fields, then the picture; the 24-bit length keeps it under 16 MB
-            if (type == 6 && ReadBlock(file, length, 16 * 1024 * 1024) is { } block && FlacPicture(block) is var (kind, data)
+            if (type == 6 && ReadBlock(file, length, MaxPictureBlock) is { } block && FlacPicture(block) is var (kind, data)
                 && MediaMonitor.SniffImageMime(data) is not null)
             {
                 if (kind == 3) return data;
