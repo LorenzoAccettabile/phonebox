@@ -1,0 +1,11 @@
+[Unit]
+Description=PhoneBox agent (desk panel for an Android phone)
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/phonebox/PhoneBoxAgent
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

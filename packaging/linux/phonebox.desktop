@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=PhoneBox
+GenericName=Phone desk panel
+Comment=Open the PhoneBox settings in the browser
+Exec=/usr/bin/phonebox-agent
+Icon=phonebox
+Terminal=false
+Categories=Utility;
+Keywords=Android;phone;panel;adb;

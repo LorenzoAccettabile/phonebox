@@ -323,3 +323,16 @@ test('plugin widgets stay in the list under Plugins, can be found by their plugi
   await expect(chip(page, 'All')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.locator('#palette .pal').count()).toBeGreaterThan(100);
 });
+
+test('the category just clicked keeps its colours while the pointer is still on it', async ({ page }) => {
+  await open(page);
+  const time = chip(page, 'Time');
+  const colours = (c) => c.evaluate((e) => { const s = getComputedStyle(e); return [s.backgroundColor, s.color]; });
+  await time.click();
+  await expect(time).toHaveAttribute('aria-pressed', 'true');
+  expect(await time.evaluate((e) => e.matches(':hover'))).toBe(true);
+  const hovered = await colours(time);
+  await page.mouse.move(2, 2);
+  await expect.poll(() => colours(time)).toEqual(hovered);
+  expect(hovered[0]).not.toBe((await colours(chip(page, 'All')))[0]);
+});

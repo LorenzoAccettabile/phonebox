@@ -384,6 +384,49 @@ public sealed class DiscordTests : IDisposable
     }
 
     [Fact]
+    public void DiscordQueueDropsOldestAndIncompletePollResetsBaseline()
+    {
+        using var monitor = Monitor(false);
+        var baseline = new DiscordSnapshot(true, null, "me", false, false, "a", null, null, [], [], []);
+        var full = baseline with { Members = Enumerable.Range(1, 258)
+            .Select(i => new DiscordMember(i.ToString(), "member", false, false, null)).ToArray() };
+        monitor.PublishPoll(0, false, false, baseline);
+        monitor.PublishPoll(0, false, false, full);
+        var events = monitor.RuleEventsAfter(0);
+        Assert.Equal(256, events.Length);
+        Assert.Equal(3, events[0].Id);
+        Assert.Equal(258, events[^1].Id);
+        monitor.PublishPoll(0, false, false, baseline, complete: false);
+        Assert.Empty(monitor.RuleEventsAfter(0));
+        Assert.False(monitor.IsCurrentRuleEvent(258));
+        monitor.PublishPoll(0, false, false, full);
+        Assert.Empty(monitor.RuleEventsAfter(0));
+        monitor.PublishPoll(0, false, false, full with { Members = full.Members.Skip(1).ToArray() });
+        Assert.Equal("discord-left", Assert.Single(monitor.RuleEventsAfter(258)).Kind);
+    }
+
+    [Fact]
+    public async Task ClosingDiscordInvalidatesQueuedAndCopiedRuleEvents()
+    {
+        using var monitor = Monitor(false);
+        var (server, client) = await Pipe();
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        await using (client)
+        {
+            var loop = monitor.ReadLoop(client, cts.Token);
+            var baseline = new DiscordSnapshot(true, null, "me", false, false, "a", null, null, [], [], []);
+            monitor.PublishPoll(0, false, false, baseline);
+            monitor.PublishPoll(0, false, false, baseline with { Members = [new("1", "Alice", false, false, null)] });
+            var copied = Assert.Single(monitor.RuleEventsAfter(0));
+            Assert.True(monitor.IsCurrentRuleEvent(copied.Id));
+            await server.DisposeAsync();
+            await loop.WaitAsync(cts.Token);
+            Assert.Empty(monitor.RuleEventsAfter(0));
+            Assert.False(monitor.IsCurrentRuleEvent(copied.Id));
+        }
+    }
+
+    [Fact]
     public async Task A_request_still_waiting_ends_with_no_answer_when_Discord_closes_the_connection()
     {
         // the login prompt waits up to two minutes; when Discord quits meanwhile it must end at once as "no answer"

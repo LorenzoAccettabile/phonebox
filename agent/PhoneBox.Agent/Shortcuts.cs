@@ -10,6 +10,9 @@ namespace PhoneBox.Agent;
 /// </summary>
 public static class Shortcuts
 {
+    /// <summary>Keys that read their on / off state from the computer: always on / off keys, with no state key or off action.</summary>
+    public static bool HasOwnState(string? cmd) => cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd;
+
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Remembered = new();
 
     /// <summary>
@@ -20,6 +23,8 @@ public static class Shortcuts
 
     /// <summary>Locks the computer for builtin:lock. A test replaces it, so running the tests never locks the machine.</summary>
     internal static Action LockComputer { get; set; } = PlatformLock;
+
+    internal static ScreenPower Screens { get; set; } = ScreenPower.Create();
 
     private static void PlatformLock()
     {
@@ -54,7 +59,7 @@ public static class Shortcuts
         var on = State(sc, push, audio) ?? false;
         var target = on && (sc.OffCmd ?? sc.OffArgs) is not null ? new Shortcut { Label = sc.Label, Cmd = sc.OffCmd ?? sc.Cmd, Args = sc.OffArgs, Cwd = sc.Cwd, Steps = sc.OffCmd is null ? sc.Steps : null, SubPage = sc.SubPage } : sc;
         var err = Execute(target, log, cfg, depth, push, audio);
-        if (err is null && sc.StateKey is null && sc.Cmd is not ("builtin:mute" or PhoneDevices.MicCmd)) Remembered[sc.Id] = !on;
+        if (err is null && sc.StateKey is null && !HasOwnState(sc.Cmd)) Remembered[sc.Id] = !on;
         return err;
     }
 
@@ -62,7 +67,7 @@ public static class Shortcuts
     public static Dictionary<string, bool>? States(AgentConfig cfg, PushStore push, AudioControl audio)
     {
         Dictionary<string, bool>? map = null;
-        foreach (var sc in cfg.Shortcuts.Where(s => s.Toggle || s.Cmd is "builtin:mute" or PhoneDevices.MicCmd))
+        foreach (var sc in cfg.Shortcuts.Where(s => s.Toggle || s.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd))
             if (State(sc, push, audio) is { } on) (map ??= [])[sc.Id] = on;
         return map;
     }
@@ -72,6 +77,8 @@ public static class Shortcuts
         if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return audio?.Snapshot()?.Muted;
         // the phone mic key is lit while the mic is live and not muted
         if (sc.Cmd == PhoneDevices.MicCmd && sc.StateKey is null) return PhoneDevices.MicOn;
+        // lit while the screens are on
+        if (sc.Cmd == "builtin:screens" && sc.StateKey is null) return Screens.Supported ? !Screens.Off : null;
         if (sc.StateKey is not null) return PushIsOn(push, sc.StateKey);
         return Remembered.TryGetValue(sc.Id, out var r) && r;
     }
@@ -338,6 +345,9 @@ public static class Shortcuts
                 case PhoneDevices.MicCmd:
                     PhoneDevices.Run(sc.Cmd, sc.Args);
                     break;
+                case "builtin:screens":
+                    Screens.Toggle();
+                    break;
                 case "builtin:lock":
                     LockComputer();
                     if (cfg is not null) OnLocked?.Invoke(cfg);
@@ -510,11 +520,14 @@ public static class Shortcuts
     /// copy sent the PC to standby while the others were still queued, and after the wake each window handled its copy
     /// and turned the display off again, on and off for about a minute (#335).
     /// </summary>
-    private static void MonitorOff()
+    private static void MonitorOff() => MonitorPower(2);
+
+    /// <summary>SC_MONITORPOWER: 2 off, -1 on.</summary>
+    internal static void MonitorPower(nint state)
     {
         var window = CreateWindowEx(0, "STATIC", "", 0x80000000 /* WS_POPUP, never shown */, 0, 0, 0, 0, 0, 0, 0, 0);
-        if (window == 0) throw new InvalidOperationException($"could not turn the display off (error {Marshal.GetLastPInvokeError()})");
-        try { SendMessage(window, 0x0112 /* WM_SYSCOMMAND */, 0xF170 /* SC_MONITORPOWER */, 2 /* off */); }
+        if (window == 0) throw new InvalidOperationException($"could not switch the display (error {Marshal.GetLastPInvokeError()})");
+        try { SendMessage(window, 0x0112 /* WM_SYSCOMMAND */, 0xF170 /* SC_MONITORPOWER */, state); }
         finally { DestroyWindow(window); }
     }
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]

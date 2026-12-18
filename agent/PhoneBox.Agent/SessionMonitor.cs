@@ -21,6 +21,10 @@ namespace PhoneBox.Agent;
 /// searching, working, testing, thinking, or for a few seconds tests_ok, tests_fail or error. Null for other tools.</param>
 /// <param name="ActivityId">With a result in <paramref name="Activity"/>, a mark that tells one result from the next (only
 /// compared for equality, never read as a time). Null otherwise.</param>
+/// <param name="Credits">The credits a session has used, for tools that bill in credits instead of tokens (Kiro). Null
+/// for other tools.</param>
+/// <param name="ContextPercent">How full the session's context window is, 0-100, when the tool reports a share
+/// instead of token counts (Kiro). Null for other tools.</param>
 public sealed record AgentSession(string Id, string Tool, string Name, string Project, string Status,
     string? WaitingFor, long Since, long StartedAt, int? Pid = null,
     string? Model = null, string? Effort = null, long? TotalTokens = null, long? InputTokens = null,
@@ -29,7 +33,9 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     string? Outcome = null, string? LastTool = null, string? Title = null,
     long? Heartbeat = null, bool? Recent = null, long? CodexCompletedAt = null, string? UntitledName = null,
     string? Activity = null,
-    long? ActivityId = null);
+    long? ActivityId = null,
+    double? Credits = null,
+    double? ContextPercent = null);
 
 /// <summary>
 /// Watches running AI coding sessions (local and read-only):
@@ -49,6 +55,8 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
 ///  - Command Code (opt-in): recent sessions from the transcript files under ~/.commandcode/projects
 ///  - Hermes (opt-in): recent sessions from Hermes Agent's read-only SQLite store ($HERMES_HOME/state.db, %LOCALAPPDATA%\hermes on Windows)
 ///  - Cline (opt-in): recent sessions from Cline's own session store (CLINE_SESSION_DATA_DIR or ~/.cline/data/sessions)
+///  - Kiro (opt-in): recent sessions of the Kiro IDE and CLI from ~/.kiro/sessions (session.json and the end of
+///    messages.jsonl), with ~/.kiro/session-leases telling which ones a running Kiro holds
 /// </summary>
 public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null) : BackgroundService
 {
@@ -59,9 +67,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     // conversation is read from the folder that produced its row
     private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs);
     private volatile Published _pub = new([], new Dictionary<string, string>());
-    private string? _discoveryRoot;
-    private long _nextDiscovery;
-    private string[] _candidateFiles = [];
+    // per sessions root: ~/.codex's and each extra Codex home's
+    private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _codexDiscovery = new();
     // per projects root: the Windows one and, with WSL watching on, each running distro's
     private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _cursorDiscovery = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string? Role)> _cursorRoles = new();
@@ -110,7 +117,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         var commandCode = config?.Get().CommandCode.ShareSessionTitles ?? false;
         var hermes = config?.Get().Hermes.ShareSessionTitles ?? false;
         var cline = config?.Get().Cline.ShareSessionTitles ?? false;
-        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && workbuddy && hermes) return all;
+        var kiro = config?.Get().Kiro.ShareSessionTitles ?? false;
+        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes) return all;
         return all.Select(s => s.Tool switch
         {
             "claude" when !claude => s with { Title = null },
@@ -123,6 +131,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             "minimax-code" when !minimaxCode => s with { Title = null, Name = s.UntitledName ?? s.Name },
             "commandcode" when !commandCode => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "cline" when !cline => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
+            "kiro" when !kiro => s with { Title = null, Name = s.UntitledName ?? s.Name },
             "workbuddy" when !workbuddy => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "hermes" when !hermes => s with { Title = null },
             _ => s,
@@ -143,6 +152,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             var (extraRows, extraDirs) = ReadExtraClaude(config?.Get().Claude.ExtraCredentialDirs ?? [], taken: list.Select(s => s.Id).ToList());
             list.AddRange(extraRows);
             try { list.AddRange(ReadCodex()); } catch (Exception ex) { log.LogDebug("codex sessions: {Msg}", ex.Message); }
+            list.AddRange(ReadExtraCodex(config?.Get().CodexBar.ExtraCodexHomes ?? []));
             try { list.AddRange(ReadGrok()); } catch (Exception ex) { log.LogDebug("grok sessions: {Msg}", ex.Message); }
             if (config?.Get().WorkBuddy.Sessions == true)
             {
@@ -265,12 +275,23 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // The setting is off: what was read is forgotten, as the privacy page promises.
                 ClearClineCache();
             }
+            // Kiro sessions are off until Settings › General › Kiro sessions is enabled.
+            if (config?.Get().Kiro.Sessions == true)
+            {
+                try { list.AddRange(ReadKiro(titles: config!.Get().Kiro.ShareSessionTitles)); }
+                catch (Exception ex) { log.LogDebug("kiro sessions: {Msg}", ex.Message); }
+            }
+            else
+            {
+                ClearKiroCache();
+            }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
             _pub = new(list, extraDirs);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
+            KiroTranscript.Trim(list.Where(s => s.Tool == "kiro").Select(s => s.Id["kiro:".Length..]), config?.Get().Kiro.ShareConversation ?? false);
             await Task.Delay(2000, ct);
         }
     }
@@ -1071,23 +1092,54 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         return title is null || title == project ? null : title;
     }
 
+    /// <summary>Codex sessions of the extra Codex homes (codexBar.extraCodexHomes), each marked with its label (after the
+    /// name and the project) and an id ending in @label, so none clashes with a ~/.codex session. A home taken off the list
+    /// forgets what was read from it.</summary>
+    internal List<AgentSession> ReadExtraCodex(IReadOnlyList<ClaudeCredentialDir> homes)
+    {
+        var list = new List<AgentSession>();
+        var roots = new HashSet<string> { Path.Combine(Home, ".codex", "sessions") };
+        foreach (var h in homes)
+        {
+            var root = Path.Combine(h.FullPath(), "sessions");
+            roots.Add(root);
+            try
+            {
+                list.AddRange(ReadCodex(root).Select(s => s with
+                {
+                    Id = s.Id + "@" + h.Label,
+                    Name = s.Name + " · " + h.Label,
+                    Project = s.Project.Length > 0 ? s.Project + " · " + h.Label : h.Label,
+                }));
+            }
+            catch (Exception ex) { log.LogDebug("codex sessions ({Label}): {Kind}", h.Label, ex.GetType().Name); } // a message can name the folder
+        }
+        foreach (var gone in _codexDiscovery.Keys.Where(r => !roots.Contains(r)).ToList())
+        {
+            if (!_codexDiscovery.TryRemove(gone, out var d)) continue;
+            foreach (var path in d.Files) { _codexDetails.TryRemove(path, out _); _codexMetadata.TryRemove(path, out _); }
+        }
+        return list;
+    }
+
     internal IEnumerable<AgentSession> ReadCodex(string? sessionsRoot = null)
     {
         var root = sessionsRoot ?? Path.Combine(Home, ".codex", "sessions");
         if (!Directory.Exists(root)) yield break;
         var cutoff = DateTime.UtcNow.AddHours(-3);
         // A resumed session appends to its original directory, even months later.
-        if (_discoveryRoot != root || Environment.TickCount64 >= _nextDiscovery)
+        if (!_codexDiscovery.TryGetValue(root, out var discovered) || Environment.TickCount64 >= discovered.Next)
         {
-            _candidateFiles = new DirectoryInfo(root).EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories)
+            var found = new DirectoryInfo(root).EnumerateFiles("rollout-*.jsonl", SearchOption.AllDirectories)
                 .Where(f => f.LastWriteTimeUtc > cutoff).Select(f => f.FullName).ToArray();
-            _discoveryRoot = root;
-            _nextDiscovery = Environment.TickCount64 + 30_000;
+            _codexDiscovery[root] = discovered = (Environment.TickCount64 + 30_000, found);
         }
-        var files = _candidateFiles.Select(path => new FileInfo(path)).Where(f => f.Exists && f.LastWriteTimeUtc > cutoff).ToArray();
+        var files = discovered.Files.Select(path => new FileInfo(path)).Where(f => f.Exists && f.LastWriteTimeUtc > cutoff).ToArray();
         var active = files.Select(f => f.FullName).ToHashSet();
-        foreach (var old in _codexDetails.Keys.Where(p => !active.Contains(p))) _codexDetails.TryRemove(old, out _);
-        foreach (var old in _codexMetadata.Keys.Where(p => !active.Contains(p))) _codexMetadata.TryRemove(old, out _);
+        // only this root's files: another root's are dropped when that root is read
+        var mine = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar;
+        foreach (var old in _codexDetails.Keys.Where(p => p.StartsWith(mine, StringComparison.Ordinal) && !active.Contains(p))) _codexDetails.TryRemove(old, out _);
+        foreach (var old in _codexMetadata.Keys.Where(p => p.StartsWith(mine, StringComparison.Ordinal) && !active.Contains(p))) _codexMetadata.TryRemove(old, out _);
 
         foreach (var f in files)
         {
@@ -1614,28 +1666,12 @@ public static class WorkFeed
             hermes = hermes is null ? null : HermesOffice.Build(hermes),
             workbuddy = workbuddy is null ? null : new { installed = hookInstalled, approvals = workbuddy.PhoneApprovals, sessions = workbuddy.Sessions,
                 // how far the session row itself draws a chat's steps; the panel reads it from this frame
-                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant(),
-                // WorkBuddy's own token and credit totals, read only while showUsage is on: with it off
-                // ~/.workbuddy/model-usage-transcripts.json is not read at all, and the
-                // block is null rather than an empty object — an empty object would read
-                // as "you used nothing today", which is a claim, not an absence. The card lives in a
-                // WorkBuddy row's details panel, so with the sessions switch off there is nowhere to
-                // draw it and the file is not read either; nor while this frame carries no WorkBuddy row,
-                // since then no panel is open on one.
-                usage = workbuddy is { Sessions: true, ShowUsage: true } && rows.Any(r => r.Tool == "workbuddy") ? Usage(homeDir) : null },
+                // Task usage is fetched on demand from /api/work/usage?id=, never read or sent per frame.
+                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant() },
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
         };
-    }
-
-    /// <summary>WorkBuddy's usage totals for the frame, or null. A reader that throws here would take down
-    /// /api/work and every live stream for this phone, as a bad row would in <see cref="Changes"/>, so
-    /// anything the reader did not anticipate reads as "nothing to show".</summary>
-    private static WorkBuddyUsageSummary? Usage(string? homeDir)
-    {
-        try { return WorkBuddyUsage.Latest(homeDir); }
-        catch (Exception) { return null; }
     }
 
     /// <summary>

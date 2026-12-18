@@ -515,3 +515,29 @@ test('page export and import keep both arrangements and the preview works withou
   await page.locator('#screenSeg [data-screen="phone"]').click();
   await expect(preview.last().locator('.w-note')).toHaveText('Library');
 });
+
+test('a widget that fits only the page\'s own upright layout goes there and is left off landscape (#1939)', async ({ page }) => {
+  // landscape is full (12 × 2 above 12 × 4); the own upright layout has rows 0-3 free above the shortcuts
+  const full = { ...OWN, widgets: [{ ...OWN.widgets[0], w: 12 }, OWN.widgets[1]] };
+  await openUpright(page, [full]);
+  await page.locator('#palSearch').fill('sticky note');
+  await page.locator('#palette .pal').first().click();
+  await expect(page.locator('#toast')).toContainText('Added to upright only');
+  await expect(page.locator('#toast')).not.toHaveClass(/\berr\b/);
+  const added = await page.evaluate(() => cfg.pages[0].widgets.at(-1));
+  expect(added.landscapeHidden).toBe(true);
+  expect(added.upright.y + added.upright.h).toBeLessThanOrEqual(4);
+  // a copy of it stays upright-only too
+  await page.getByRole('button', { name: 'Duplicate' }).click();
+  expect(await page.evaluate(() => cfg.pages[0].widgets.length)).toBe(4);
+  expect(await page.evaluate(() => cfg.pages[0].widgets.at(-1).landscapeHidden)).toBe(true);
+  // landscape lists it as left off and is unchanged
+  await page.locator('#screenSeg [data-screen="phone"]').click();
+  await expect(page.locator('#canvas .wb')).toHaveCount(2);
+  await expect(page.locator('#uprightOff')).toContainText('Not on the landscape screen');
+
+  // in the landscape editor a full page still refuses it
+  await page.locator('#palette .pal').first().click();
+  await expect(page.locator('#toast')).toContainText('No free space');
+  expect(await page.evaluate(() => cfg.pages[0].widgets.length)).toBe(4);
+});

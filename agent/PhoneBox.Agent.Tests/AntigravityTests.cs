@@ -912,12 +912,63 @@ public sealed class AntigravityTests
     public void OnlyAnUnlockedSecretServiceItemCountsAsASignIn(string output, bool? signedIn) =>
         Assert.Equal(signedIn, QuotaMonitor.UnlockedSecretServiceItem(output));
 
+    [Theory]
+    // GNOME Keyring can name its unlocked default collection Default_5fkeyring instead of login (#1823)
+    [InlineData("([objectpath '/org/freedesktop/secrets/collection/Default_5fkeyring/14'], @ao [])", "/org/freedesktop/secrets/collection/Default_5fkeyring", true)]
+    [InlineData("([objectpath '/org/freedesktop/secrets/collection/other/2'], @ao [])", "/org/freedesktop/secrets/collection/Default_5fkeyring", null)]
+    [InlineData("(@ao [], [objectpath '/org/freedesktop/secrets/collection/Default_5fkeyring/14'])", "/org/freedesktop/secrets/collection/Default_5fkeyring", null)]
+    [InlineData("([objectpath '/org/freedesktop/secrets/collection/Default_5fkeyring2/14'], @ao [])", "/org/freedesktop/secrets/collection/Default_5fkeyring", null)]
+    public void TheDefaultCollectionCountsAsWellAsLogin(string output, string defaultCollection, bool? signedIn) =>
+        Assert.Equal(signedIn, QuotaMonitor.UnlockedSecretServiceItem(output, defaultCollection));
+
+    [Theory]
+    [InlineData("(objectpath '/org/freedesktop/secrets/collection/Default_5fkeyring',)\n", "/org/freedesktop/secrets/collection/Default_5fkeyring")]
+    [InlineData("(objectpath '/org/freedesktop/secrets/collection/login',)", "/org/freedesktop/secrets/collection/login")]
+    [InlineData("(objectpath '/',)", null)]                                                     // alias unset
+    [InlineData("Error: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown", null)]
+    [InlineData("", null)]
+    public void TheDefaultAliasAnswerGivesTheCollectionPath(string output, string? path) =>
+        Assert.Equal(path, QuotaMonitor.SecretServiceCollectionPath(output));
+
     [Fact]
     public void TheSecretServiceQueryMatchesTheWindowsTarget()
     {
         // go-keyring writes service "gemini", user "antigravity" as "gemini:antigravity" on Windows
         Assert.Equal("gemini:antigravity", QuotaMonitor.AntigravityCredentialTarget);
         Assert.Equal("{'service': 'gemini', 'username': 'antigravity'}", QuotaMonitor.AntigravitySecretServiceQuery);
+    }
+
+    [Fact]
+    public void TheNewerSignInNameIsCheckedToo()
+    {
+        // agy 1.5.31 keeps its sign-in as "gemini:antigravity-unified" (#1799): the same service:user form
+        Assert.Equal("gemini:antigravity-unified", QuotaMonitor.AntigravityUnifiedCredentialTarget);
+        Assert.Equal("{'service': 'gemini', 'username': 'antigravity-unified'}", QuotaMonitor.AntigravityUnifiedSecretServiceQuery);
+    }
+
+    [Fact]
+    public async Task AnUnavailableReadSaysWhyWithoutQuotingOutput()
+    {
+        var read = await QuotaMonitor.ReadAntigravityCliOutcomeAsync("agy", CancellationToken.None, (start, _, _) =>
+            Task.FromResult(start.ArgumentList.Contains("--version")
+                ? new ToolProcess.Result(0, "1.5.31", "")
+                : new ToolProcess.Result(3, "secret-looking text", "")), signedIn: true);
+        Assert.Equal(QuotaMonitor.AntigravityCliOutcome.Unavailable, read.Outcome);
+        Assert.Equal("usage exited with 3", read.Why);
+    }
+
+    [Theory]
+    [InlineData("{\"status\":\"ERROR\",\"command\":{\"name\":\"private-marker\"}}", "usage reply status was not SUCCESS")]
+    [InlineData("{\"status\":\"SUCCESS\",\"command\":{\"name\":\"private-marker\"}}", "usage reply command was not usage")]
+    public async Task AnInvalidReplyEnvelopeGivesAFixedReasonNeverItsText(string reply, string why)
+    {
+        var read = await QuotaMonitor.ReadAntigravityCliOutcomeAsync("agy", CancellationToken.None, (start, _, _) =>
+            Task.FromResult(start.ArgumentList.Contains("--version")
+                ? new ToolProcess.Result(0, "1.5.31", "")
+                : new ToolProcess.Result(0, reply, "")), signedIn: true);
+        Assert.Equal(QuotaMonitor.AntigravityCliOutcome.Unavailable, read.Outcome);
+        Assert.Equal(why, read.Why);
+        Assert.DoesNotContain("private-marker", read.Why);
     }
 
     [Fact]

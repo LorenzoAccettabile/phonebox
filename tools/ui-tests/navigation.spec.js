@@ -208,3 +208,37 @@ test('two touch contacts starting on the page-switch card do not delay queued sw
   await step(page, 3500);
   expect(await activeDot(page)).toBe(4);
 });
+
+test('repeated held page requests keep the original return page', async ({ page }) => {
+  await show(page, { switchCountdownSec: 0 });
+  await holdThree(page);
+  await stepUntil(page, async () => (await activeDot(page)) === 2);
+  await holdThree(page);
+  await step(page, 750);
+  expect(await activeDot(page)).toBe(2);
+  await emit(page, 'back', { rule: 'r1' });
+  await stepUntil(page, async () => (await activeDot(page)) === 0);
+});
+
+test('a later held request can reach a panel that dismissed the first one', async ({ page }) => {
+  await show(page, { touchGraceSec: 0 });
+  await emit(page, 'goto', { page: 'three', rule: 'r1', hold: true, countdown: 5 });
+  await stepUntil(page, async () => page.locator('#nvStay').isVisible());
+  await page.locator('#nvStay').click();
+  expect(await activeDot(page)).toBe(0);
+  await holdThree(page);
+  await stepUntil(page, async () => (await activeDot(page)) === 2);
+});
+
+test('equivalent held retries preserve the first countdown deadline', async ({ page }) => {
+  await show(page, { touchGraceSec: 0 });
+  const request = () => emit(page, 'goto', { page: 'three', rule: 'voice', hold: true, countdown: 5 });
+  await request();
+  await stepUntil(page, async () => /\bon\b/.test(await page.locator('#navCard').getAttribute('class')));
+  for (let i = 0; i < 4; i++) {
+    await step(page, 1000);
+    expect(await activeDot(page)).toBe(0);
+    await request();
+  }
+  await stepUntil(page, async () => (await activeDot(page)) === 2, 2500);
+});

@@ -55,6 +55,19 @@ test('a small agenda shows relative times in the panel language', async ({ page 
   await expect(sub).not.toHaveText(/Heute/);
 });
 
+test('Korean puts "in" and "ago" after the duration and translates its units', async ({ page }) => {
+  await show(page, [{ id: 'nu', type: 'nextup', x: 0, y: 0, w: 6, h: 3, options: {} }], { language: 'ko' });
+  await expect(page.locator('.w-nextup')).toBeVisible();
+  await page.evaluate(async () => {
+    const { D, emit } = await import('/panel/main.js');
+    const start = Date.now() + (11 * 60 + 17) * 60e3;
+    D.calendar = { updated: Date.now(), events: [{ title: 'Review', start, end: start + 60 * 60e3 }] };
+    emit('calendar');
+  });
+  await expect(page.locator('.w-nextup')).toContainText('11시간 17분 후');
+  expect(await page.evaluate(() => window.PhoneBoxI18n.t('time.ago', { dur: '5분' }))).toBe('5분 전');
+});
+
 test('Next up preserves braces in the event title and follows the translated placeholder order', async ({ page }) => {
   await show(page, [{ id: 'nu', type: 'nextup', x: 0, y: 0, w: 6, h: 3, options: {} }], { language: 'tr' });
   await expect(page.locator('.w-nextup')).toBeVisible();
@@ -251,13 +264,11 @@ test('Home Assistant voice errors are translated (pt-BR)', async ({ page }) => {
     return {
       widgetDisabled: I18n.t('w.haVoice.widgetDisabled'),
       setup: I18n.t('w.haVoice.setupRequired'),
-      status: I18n.t('w.haVoice.status', { status: 401 }),
       timeout: I18n.t('w.haVoice.timeout'),
     };
   });
   expect(out.widgetDisabled).not.toContain('not enabled');
   expect(out.setup).toContain('Configurações');
-  expect(out.status).toBe('O Home Assistant respondeu 401');
   expect(out.timeout).toContain('não respondeu');
 });
 

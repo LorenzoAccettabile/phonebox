@@ -27,7 +27,8 @@
   // chat's title on the phone (without it only the folder name is shown and no title is read); "shareConversation" lets the phone
   // open a session's recent messages and steps (nothing is read from a chat file and nothing is sent). Windows: "watchWsl" also shows the sessions
   // of Claude Code inside the running WSL distros, and uses its sign-in there for the quota when Windows has none (off by default).
-  "claude": { "shareSessionTitles": false, "shareConversation": false, "replyOnStop": false, "answerQuestions": false, "typedAnswers": false, "codexQuestions": false, "codexTypedAnswers": false, "watchWsl": false, "extraCredentialDirs": [] },
+  // "remoteHooks" takes the hooks of Claude Code on other machines over the Wi-Fi port, each with its own key from "remoteMachines" (off by default; set up in Settings).
+  "claude": { "shareSessionTitles": false, "shareConversation": false, "replyOnStop": false, "answerQuestions": false, "typedAnswers": false, "codexQuestions": false, "codexTypedAnswers": false, "watchWsl": false, "extraCredentialDirs": [], "remoteHooks": false, "remoteMachines": [] },
 
   // Phone bridge (macOS): all off, because they move what you copy and the text of your messages between this computer and the
   // paired phone; the PhoneBox app has its own switch too, and both must be on. "clipboard" shares copied text both ways;
@@ -63,14 +64,16 @@
   "hermes": { "sessions": false, "shareSessionTitles": false, "office": false, "shareTaskTitles": false, "taskLimit": 24 },
   // Cline sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's own title
   "cline": { "sessions": false, "shareSessionTitles": false },
+  // Kiro sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's title, "shareConversation" lets the phone open its recent messages
+  "kiro": { "sessions": false, "shareSessionTitles": false, "shareConversation": false },
   // Live Codex quotas read through the Codex CLI (off by default; Settings › General › AI quotas & CodexBar)
-  "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false },
+  "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false, "extraCodexHomes": [] },
   // llama-swap (the local LLM router) stats on the phone: its address (empty = off) and the poll interval in seconds
   "llamaSwap": { "url": "", "refreshSeconds": 60 },
-  // Corsair headsets, mice and keyboards, and AULA / AJAZZ wireless keyboards on their 2.4 GHz dongle, on the
-  // Device batteries widget (Windows; off by default): the agent asks their USB receiver, cable or dongle for the
-  // battery level. Settings › General › Device batteries
-  "batteries": { "corsair": false, "sonix": false },
+  // Corsair headsets, mice and keyboards, AULA / AJAZZ wireless keyboards on their 2.4 GHz dongle and Logitech
+  // mice, keyboards and headsets on the Device batteries widget (Windows; off by default): the agent asks their
+  // USB receiver, cable or dongle for the battery level. Settings > General > Device batteries
+  "batteries": { "corsair": false, "sonix": false, "logitech": false },
   // OpenCode permission prompts on the phone: Allow (once or always) and Deny, read from OpenCode's
   // background service on 127.0.0.1. Off by default: set "phoneApprovals": true (or Settings › General) to let
   // the phone answer. "watchWsl" adds OpenCode inside running WSL distros, "shareSessionTitles" the session titles.
@@ -84,9 +87,10 @@
   // "full" expands every step under the row (needs showProgress; the names need shareSessionTitles too). "alwaysAllow" (off)
   // offers Always allow on a read-only request's approval card and remembers it per workspace and tool in
   // ~/.workbuddy/phonebox-always.json; while it is off nothing remembered is applied and nothing new is remembered
-  // "showUsage" puts what the model calls cost on the phone: today's and this month's tokens and credit, plus
-  // the busiest models, read from the usage transcripts (aggregates only). Off by default: spending is yours
-  // alone, and while it (or "sessions") is off that file is not read at all
+  // "showUsage" puts what the model calls cost on the phone: today's, this month's and all-time tokens and
+  // credit, plus the busiest models, read from one task's own transcript (numbers and model names only). Off by
+  // default: spending is yours alone. Task-usage transcript reads need both this and "sessions" on; while
+  // either is off those reads stop, but session discovery may still read transcript tails while "sessions" is on.
   "workBuddy": { "sessions": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off" },
   // App console widget (Windows): keys and dial bindings per app, matched by the focused window's process name.
   // "gameMode" (off) sends the keys as hardware scan codes, for games that ignore ordinary key events (#1647)
@@ -105,9 +109,19 @@
   // Z.ai (GLM Coding Plan) quotas: paste an API key (z.ai) in Settings › General › AI quotas & CodexBar, write-only there;
   // without one the agent uses the ZAI_API_KEY environment variable
   "zai": { "apiKey": null },
+  // The other accounts of the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token Plan): each one
+  // gets a card of its own on the AI quotas widget, next to the card of the provider's own key. The keys are
+  // write-only in Settings, like the keys above.
+  "quotaAccounts": [],
   // MiniMax Token Plan quotas: paste a subscription key in Settings › General › AI quotas & CodexBar, write-only there;
   // without one the agent uses the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site)
   "minimax": { "apiKey": null },
+  // OpenCode Go quotas: paste the API key of your plan (opencode.ai) in Settings > General > AI quotas & CodexBar,
+  // write-only there; without one the agent uses the OPENCODE_GO_API_KEY environment variable
+  "opencodeGo": { "apiKey": null },
+  // Kimi for Coding quotas: paste a Kimi Code API key (kimi.com) in Settings > General > AI quotas & CodexBar,
+  // write-only there; without one the agent uses the KIMI_CODE_API_KEY environment variable
+  "kimi": { "apiKey": null },
   // MQTT broker (off by default; Settings › General › MQTT, see docs/MQTT.md). The agent connects, the phone never sees any of it.
   // "transport" is "tcp" or "websocket" (then "webSocketPath"). A broker with its own certificate is trusted only through "caFile" or
   // "pinnedFingerprint" (SHA-256); there is no way to skip the check. "password" is write-only in Settings. "willRetain" stays off
@@ -165,7 +179,7 @@
 
   // Clock seconds, return to the first page after N idle seconds (0 = never), vibrate on session events, a message when a session finishes,
   // switch pages with the phone's volume keys
-  "display": { "eInk": false, "noShadows": false, "widgetFill": 100, "showSeconds": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishSound": false, "approvalSound": false, "notifySound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "controlsSide": "none", "tabletRows": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "ringPages": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null },
+  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "showSeconds": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishSound": false, "approvalSound": false, "notifySound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null },
 
   // Plex music control (Caldera Amp or another Plex Companion player): the server address and token, and the player address.
   // None of these go to the phone; the token is sent only to the server, never to the player.
@@ -197,7 +211,7 @@
   ],
 
   // Shortcut keys. The phone only sends the "id"; commands live in this file only.
-  // cmd: a program, a URL / shell: / ms-settings: address, or builtin:lock | builtin:monitor-off | builtin:mute
+  // cmd: a program, a URL / shell: / ms-settings: address, or builtin:lock | builtin:monitor-off | builtin:screens | builtin:mute
   "shortcuts": [
     { "id": "terminal",   "label": "Terminal",     "icon": "\u2328\ufe0f", "color": "#4b5563", "cmd": "wt.exe" },
     { "id": "explorer",   "label": "Files",        "icon": "\ud83d\udcc1", "color": "#e5b84b", "cmd": "explorer.exe" },

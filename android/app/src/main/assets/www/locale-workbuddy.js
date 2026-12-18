@@ -33,6 +33,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "tr": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy geçmişi",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy geçmişi kapalı. Ayarlar'dan WorkBuddy oturumlarını açın.",
+      "WorkBuddy history is not available on this computer.": "Bu bilgisayarda WorkBuddy geçmişi kullanılamıyor.",
+      "Load more": "Daha fazla yükle",
+      "Not marked ended": "Sonlandırılmamış",
+      "Retry": "Yeniden dene",
+      "No history yet": "Henüz geçmiş yok",
+      "Untitled session": "Adsız oturum",
       "All clear": "Her şey yolunda",
       "Work in progress": "Çalışma sürüyor",
       "Needs attention": "Dikkat gerektiriyor",
@@ -42,7 +50,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} dosya daha",
       "WorkBuddy usage": "WorkBuddy kullanımı",
       "This month": "Bu ay",
-      "Busiest models, all time": "En çok kullanılan modeller, tüm zamanlar",
+      "All time": "Tüm zamanlar",
+      "Models in this task": "Bu görevde kullanılan modeller",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} kredi",
       "{n} calls": "{n} çağrı"
@@ -58,6 +67,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "de": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy-Verlauf",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-Verlauf ist aus. Aktiviere WorkBuddy-Sitzungen in den Einstellungen.",
+      "WorkBuddy history is not available on this computer.": "WorkBuddy-Verlauf ist auf diesem Computer nicht verfügbar.",
+      "Load more": "Mehr laden",
+      "Not marked ended": "Nicht beendet",
+      "Retry": "Wiederholen",
+      "No history yet": "Noch kein Verlauf",
+      "Untitled session": "Unbenannte Sitzung",
       "All clear": "Alles in Ordnung",
       "Work in progress": "Arbeit läuft",
       "Needs attention": "Aufmerksamkeit nötig",
@@ -67,7 +84,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "noch {n} Dateien",
       "WorkBuddy usage": "WorkBuddy-Nutzung",
       "This month": "Diesen Monat",
-      "Busiest models, all time": "Meistgenutzte Modelle, gesamt",
+      "All time": "Gesamt",
+      "Models in this task": "In dieser Aufgabe verwendete Modelle",
       "{n} tokens": "{n} Tokens",
       "{n} credits": "{n} Credits",
       "{n} calls": "{n} Aufrufe"
@@ -83,6 +101,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "fr": {
     "panel": {
+      "WorkBuddy history": "Historique WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "L'historique WorkBuddy est désactivé. Activez les sessions WorkBuddy dans les paramètres.",
+      "WorkBuddy history is not available on this computer.": "L'historique WorkBuddy n'est pas disponible sur cet ordinateur.",
+      "Load more": "Charger plus",
+      "Not marked ended": "Non terminé",
+      "Retry": "Réessayer",
+      "No history yet": "Aucun historique",
+      "Untitled session": "Session sans titre",
       "All clear": "Tout va bien",
       "Work in progress": "Travail en cours",
       "Needs attention": "Attention requise",
@@ -92,7 +118,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} fichiers de plus",
       "WorkBuddy usage": "Utilisation de WorkBuddy",
       "This month": "Ce mois-ci",
-      "Busiest models, all time": "Modèles les plus utilisés, depuis le début",
+      "All time": "Depuis le début",
+      "Models in this task": "Modèles utilisés dans cette tâche",
       "{n} tokens": "{n} jetons",
       "{n} credits": "{n} crédits",
       "{n} calls": "{n} appels"
@@ -108,6 +135,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "es": {
     "panel": {
+      "WorkBuddy history": "Historial de WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "El historial de WorkBuddy está desactivado. Activa las sesiones de WorkBuddy en Ajustes.",
+      "WorkBuddy history is not available on this computer.": "El historial de WorkBuddy no está disponible en este equipo.",
+      "Load more": "Cargar más",
+      "Not marked ended": "No finalizado",
+      "Retry": "Reintentar",
+      "No history yet": "Aún no hay historial",
+      "Untitled session": "Sesión sin título",
       "All clear": "Todo en orden",
       "Work in progress": "Trabajo en curso",
       "Needs attention": "Requiere atención",
@@ -117,7 +152,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} archivos más",
       "WorkBuddy usage": "Uso de WorkBuddy",
       "This month": "Este mes",
-      "Busiest models, all time": "Modelos más usados, desde siempre",
+      "All time": "Desde siempre",
+      "Models in this task": "Modelos usados en esta tarea",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
       "{n} calls": "{n} llamadas"
@@ -133,6 +169,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "it": {
     "panel": {
+      "WorkBuddy history": "Cronologia WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "La cronologia WorkBuddy è disattivata. Attiva le sessioni WorkBuddy nelle impostazioni.",
+      "WorkBuddy history is not available on this computer.": "La cronologia WorkBuddy non è disponibile su questo computer.",
+      "Load more": "Carica altro",
+      "Not marked ended": "Non terminato",
+      "Retry": "Riprova",
+      "No history yet": "Nessuna cronologia",
+      "Untitled session": "Sessione senza titolo",
       "All clear": "Tutto a posto",
       "Work in progress": "Lavoro in corso",
       "Needs attention": "Richiede attenzione",
@@ -142,7 +186,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "altri {n} file",
       "WorkBuddy usage": "Utilizzo di WorkBuddy",
       "This month": "Questo mese",
-      "Busiest models, all time": "Modelli più usati, da sempre",
+      "All time": "Da sempre",
+      "Models in this task": "Modelli usati in questa attività",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} crediti",
       "{n} calls": "{n} chiamate"
@@ -158,6 +203,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pt": {
     "panel": {
+      "WorkBuddy history": "Histórico do WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas definições.",
+      "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
+      "Load more": "Carregar mais",
+      "Not marked ended": "Não terminado",
+      "Retry": "Tentar novamente",
+      "No history yet": "Ainda sem histórico",
+      "Untitled session": "Sessão sem título",
       "All clear": "Tudo em ordem",
       "Work in progress": "Trabalho em curso",
       "Needs attention": "Requer atenção",
@@ -167,7 +220,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "mais {n} ficheiros",
       "WorkBuddy usage": "Utilização do WorkBuddy",
       "This month": "Este mês",
-      "Busiest models, all time": "Modelos mais usados, desde sempre",
+      "All time": "Desde sempre",
+      "Models in this task": "Modelos usados nesta tarefa",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
       "{n} calls": "{n} chamadas"
@@ -183,6 +237,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pt-BR": {
     "panel": {
+      "WorkBuddy history": "Histórico do WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas configurações.",
+      "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
+      "Load more": "Carregar mais",
+      "Not marked ended": "Não finalizado",
+      "Retry": "Tentar novamente",
+      "No history yet": "Ainda sem histórico",
+      "Untitled session": "Sessão sem título",
       "All clear": "Tudo certo",
       "Work in progress": "Trabalho em andamento",
       "Needs attention": "Precisa de atenção",
@@ -192,7 +254,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "mais {n} arquivos",
       "WorkBuddy usage": "Uso do WorkBuddy",
       "This month": "Este mês",
-      "Busiest models, all time": "Modelos mais usados, desde sempre",
+      "All time": "Desde sempre",
+      "Models in this task": "Modelos usados nesta tarefa",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
       "{n} calls": "{n} chamadas"
@@ -208,6 +271,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ro": {
     "panel": {
+      "WorkBuddy history": "Istoricul WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Istoricul WorkBuddy este dezactivat. Activează sesiunile WorkBuddy în Setări.",
+      "WorkBuddy history is not available on this computer.": "Istoricul WorkBuddy nu este disponibil pe acest computer.",
+      "Load more": "Încarcă mai mult",
+      "Not marked ended": "Neîncheiat",
+      "Retry": "Reîncearcă",
+      "No history yet": "Niciun istoric",
+      "Untitled session": "Sesiune fără titlu",
       "All clear": "Totul e în regulă",
       "Work in progress": "Se lucrează",
       "Needs attention": "Necesită atenție",
@@ -217,7 +288,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "încă {n} fișiere",
       "WorkBuddy usage": "Utilizare WorkBuddy",
       "This month": "Luna aceasta",
-      "Busiest models, all time": "Modelele cele mai folosite, din totdeauna",
+      "All time": "Toată perioada",
+      "Models in this task": "Modele folosite în această sarcină",
       "{n} tokens": "{n} tokeni",
       "{n} credits": "{n} credite",
       "{n} calls": "{n} apeluri"
@@ -233,6 +305,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "nl": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy-geschiedenis",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-geschiedenis staat uit. Zet WorkBuddy-sessies aan in Instellingen.",
+      "WorkBuddy history is not available on this computer.": "WorkBuddy-geschiedenis is niet beschikbaar op deze computer.",
+      "Load more": "Meer laden",
+      "Not marked ended": "Niet beëindigd",
+      "Retry": "Opnieuw",
+      "No history yet": "Nog geen geschiedenis",
+      "Untitled session": "Sessie zonder titel",
       "All clear": "Alles in orde",
       "Work in progress": "Werk loopt",
       "Needs attention": "Aandacht nodig",
@@ -242,7 +322,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "nog {n} bestanden",
       "WorkBuddy usage": "WorkBuddy-gebruik",
       "This month": "Deze maand",
-      "Busiest models, all time": "Meest gebruikte modellen, altijd",
+      "All time": "Alle tijd",
+      "Models in this task": "Modellen gebruikt in deze taak",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} credits",
       "{n} calls": "{n} aanroepen"
@@ -258,6 +339,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pl": {
     "panel": {
+      "WorkBuddy history": "Historia WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historia WorkBuddy jest wyłączona. Włącz sesje WorkBuddy w Ustawieniach.",
+      "WorkBuddy history is not available on this computer.": "Historia WorkBuddy nie jest dostępna na tym komputerze.",
+      "Load more": "Wczytaj więcej",
+      "Not marked ended": "Nie zakończono",
+      "Retry": "Ponów",
+      "No history yet": "Brak historii",
+      "Untitled session": "Sesja bez tytułu",
       "All clear": "Wszystko w porządku",
       "Work in progress": "Praca trwa",
       "Needs attention": "Wymaga uwagi",
@@ -267,7 +356,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "jeszcze {n} plików",
       "WorkBuddy usage": "Użycie WorkBuddy",
       "This month": "W tym miesiącu",
-      "Busiest models, all time": "Najczęściej używane modele, od początku",
+      "All time": "Cały czas",
+      "Models in this task": "Modele użyte w tym zadaniu",
       "{n} tokens": "tokeny: {n}",
       "{n} credits": "kredyty: {n}",
       "{n} calls": "wywołania: {n}"
@@ -283,6 +373,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ru": {
     "panel": {
+      "WorkBuddy history": "История WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "История WorkBuddy отключена. Включите сеансы WorkBuddy в настройках.",
+      "WorkBuddy history is not available on this computer.": "История WorkBuddy недоступна на этом компьютере.",
+      "Load more": "Загрузить ещё",
+      "Not marked ended": "Не завершено",
+      "Retry": "Повторить",
+      "No history yet": "Истории пока нет",
+      "Untitled session": "Сеанс без названия",
       "All clear": "Всё в порядке",
       "Work in progress": "Работа идёт",
       "Needs attention": "Требует внимания",
@@ -292,7 +390,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "ещё файлов: {n}",
       "WorkBuddy usage": "Использование WorkBuddy",
       "This month": "В этом месяце",
-      "Busiest models, all time": "Самые используемые модели, за всё время",
+      "All time": "За всё время",
+      "Models in this task": "Модели, использованные в этой задаче",
       "{n} tokens": "токенов: {n}",
       "{n} credits": "кредитов: {n}",
       "{n} calls": "вызовов: {n}"
@@ -308,6 +407,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "el": {
     "panel": {
+      "WorkBuddy history": "Ιστορικό WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Το ιστορικό WorkBuddy είναι κλειστό. Ενεργοποιήστε τις συνεδρίες WorkBuddy στις Ρυθμίσεις.",
+      "WorkBuddy history is not available on this computer.": "Το ιστορικό WorkBuddy δεν είναι διαθέσιμο σε αυτόν τον υπολογιστή.",
+      "Load more": "Φόρτωση περισσότερων",
+      "Not marked ended": "Δεν ολοκληρώθηκε",
+      "Retry": "Επανάληψη",
+      "No history yet": "Δεν υπάρχει ακόμη ιστορικό",
+      "Untitled session": "Συνεδρία χωρίς τίτλο",
       "All clear": "Όλα εντάξει",
       "Work in progress": "Εργασία σε εξέλιξη",
       "Needs attention": "Χρειάζεται προσοχή",
@@ -317,7 +424,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "ακόμη {n} αρχεία",
       "WorkBuddy usage": "Χρήση WorkBuddy",
       "This month": "Αυτόν τον μήνα",
-      "Busiest models, all time": "Πιο χρησιμοποιούμενα μοντέλα, συνολικά",
+      "All time": "Από την αρχή",
+      "Models in this task": "Μοντέλα που χρησιμοποιήθηκαν σε αυτή την εργασία",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} πιστώσεις",
       "{n} calls": "{n} κλήσεις"
@@ -333,6 +441,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "vi": {
     "panel": {
+      "WorkBuddy history": "Lịch sử WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Lịch sử WorkBuddy đã tắt. Bật phiên WorkBuddy trong Cài đặt.",
+      "WorkBuddy history is not available on this computer.": "Lịch sử WorkBuddy không khả dụng trên máy tính này.",
+      "Load more": "Tải thêm",
+      "Not marked ended": "Chưa kết thúc",
+      "Retry": "Thử lại",
+      "No history yet": "Chưa có lịch sử",
+      "Untitled session": "Phiên không có tiêu đề",
       "All clear": "Mọi thứ ổn",
       "Work in progress": "Đang làm việc",
       "Needs attention": "Cần chú ý",
@@ -342,7 +458,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "thêm {n} tệp",
       "WorkBuddy usage": "Mức dùng WorkBuddy",
       "This month": "Tháng này",
-      "Busiest models, all time": "Mô hình dùng nhiều nhất, từ trước đến nay",
+      "All time": "Toàn bộ thời gian",
+      "Models in this task": "Các mô hình đã dùng trong tác vụ này",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} tín dụng",
       "{n} calls": "{n} lượt gọi"
@@ -358,6 +475,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "zh": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 历史",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 历史已关闭。请在设置中打开 WorkBuddy 会话。",
+      "WorkBuddy history is not available on this computer.": "此电脑上无法使用 WorkBuddy 历史。",
+      "Load more": "加载更多",
+      "Not marked ended": "未标记结束",
+      "Retry": "重试",
+      "No history yet": "暂无历史",
+      "Untitled session": "未命名会话",
       "All clear": "一切正常",
       "Work in progress": "正在处理",
       "Needs attention": "需要关注",
@@ -367,7 +492,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "还有 {n} 个文件",
       "WorkBuddy usage": "WorkBuddy 用量",
       "This month": "本月",
-      "Busiest models, all time": "最常用的模型（全部时间）",
+      "All time": "全部时间",
+      "Models in this task": "此任务使用的模型",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} 额度",
       "{n} calls": "{n} 次调用"
@@ -383,6 +509,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ja": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 履歴",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 履歴はオフです。設定で WorkBuddy セッションをオンにしてください。",
+      "WorkBuddy history is not available on this computer.": "このコンピューターでは WorkBuddy 履歴を利用できません。",
+      "Load more": "さらに読み込む",
+      "Not marked ended": "未終了",
+      "Retry": "再試行",
+      "No history yet": "履歴はまだありません",
+      "Untitled session": "無題のセッション",
       "All clear": "すべて正常",
       "Work in progress": "作業中",
       "Needs attention": "要注意",
@@ -392,7 +526,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "他 {n} ファイル",
       "WorkBuddy usage": "WorkBuddy の使用量",
       "This month": "今月",
-      "Busiest models, all time": "よく使うモデル（全期間）",
+      "All time": "全期間",
+      "Models in this task": "このタスクで使用されたモデル",
       "{n} tokens": "{n} トークン",
       "{n} credits": "{n} クレジット",
       "{n} calls": "{n} 回の呼び出し"
@@ -408,6 +543,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ko": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 기록",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 기록이 꺼져 있습니다. 설정에서 WorkBuddy 세션을 켜세요.",
+      "WorkBuddy history is not available on this computer.": "이 컴퓨터에서 WorkBuddy 기록을 사용할 수 없습니다.",
+      "Load more": "더 불러오기",
+      "Not marked ended": "종료되지 않음",
+      "Retry": "재시도",
+      "No history yet": "기록이 아직 없습니다",
+      "Untitled session": "제목 없는 세션",
       "All clear": "모두 정상",
       "Work in progress": "작업 중",
       "Needs attention": "확인 필요",
@@ -417,7 +560,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "파일 {n}개 더",
       "WorkBuddy usage": "WorkBuddy 사용량",
       "This month": "이번 달",
-      "Busiest models, all time": "가장 많이 쓴 모델 (전체 기간)",
+      "All time": "전체 기간",
+      "Models in this task": "이 작업에서 사용된 모델",
       "{n} tokens": "토큰 {n}",
       "{n} credits": "크레딧 {n}",
       "{n} calls": "호출 {n}회"
@@ -433,6 +577,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "id": {
     "panel": {
+      "WorkBuddy history": "Riwayat WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Riwayat WorkBuddy nonaktif. Aktifkan sesi WorkBuddy di Pengaturan.",
+      "WorkBuddy history is not available on this computer.": "Riwayat WorkBuddy tidak tersedia di komputer ini.",
+      "Load more": "Muat lebih banyak",
+      "Not marked ended": "Belum diakhiri",
+      "Retry": "Coba lagi",
+      "No history yet": "Belum ada riwayat",
+      "Untitled session": "Sesi tanpa judul",
       "All clear": "Semua beres",
       "Work in progress": "Sedang bekerja",
       "Needs attention": "Perlu perhatian",
@@ -442,7 +594,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} berkas lagi",
       "WorkBuddy usage": "Penggunaan WorkBuddy",
       "This month": "Bulan ini",
-      "Busiest models, all time": "Model paling sering dipakai, sepanjang waktu",
+      "All time": "Sepanjang waktu",
+      "Models in this task": "Model yang digunakan dalam tugas ini",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} kredit",
       "{n} calls": "{n} panggilan"
@@ -458,6 +611,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "th": {
     "panel": {
+      "WorkBuddy history": "ประวัติ WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "ปิดประวัติ WorkBuddy แล้ว เปิดใช้งานเซสชัน WorkBuddy ในการตั้งค่า",
+      "WorkBuddy history is not available on this computer.": "ประวัติ WorkBuddy ไม่พร้อมใช้งานบนคอมพิวเตอร์นี้",
+      "Load more": "โหลดเพิ่มเติม",
+      "Not marked ended": "ยังไม่สิ้นสุด",
+      "Retry": "ลองอีกครั้ง",
+      "No history yet": "ยังไม่มีประวัติ",
+      "Untitled session": "เซสชันไม่มีชื่อ",
       "All clear": "ปกติดี",
       "Work in progress": "กำลังทำงาน",
       "Needs attention": "ต้องดูแล",
@@ -467,7 +628,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "อีก {n} ไฟล์",
       "WorkBuddy usage": "การใช้งาน WorkBuddy",
       "This month": "เดือนนี้",
-      "Busiest models, all time": "โมเดลที่ใช้มากที่สุด ตลอดเวลา",
+      "All time": "ตลอดเวลา",
+      "Models in this task": "โมเดลที่ใช้ในงานนี้",
       "{n} tokens": "{n} โทเค็น",
       "{n} credits": "{n} เครดิต",
       "{n} calls": "เรียก {n} ครั้ง"
@@ -483,6 +645,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "uk": {
     "panel": {
+      "WorkBuddy history": "Історія WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Історію WorkBuddy вимкнено. Увімкніть сеанси WorkBuddy у налаштуваннях.",
+      "WorkBuddy history is not available on this computer.": "Історія WorkBuddy недоступна на цьому комп'ютері.",
+      "Load more": "Завантажити ще",
+      "Not marked ended": "Не завершено",
+      "Retry": "Повторити",
+      "No history yet": "Історії поки немає",
+      "Untitled session": "Сеанс без назви",
       "All clear": "Усе гаразд",
       "Work in progress": "Робота триває",
       "Needs attention": "Потребує уваги",
@@ -492,7 +662,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "ще файлів: {n}",
       "WorkBuddy usage": "Використання WorkBuddy",
       "This month": "Цього місяця",
-      "Busiest models, all time": "Найуживаніші моделі, за весь час",
+      "All time": "За весь час",
+      "Models in this task": "Моделі, використані в цьому завданні",
       "{n} tokens": "токенів: {n}",
       "{n} credits": "кредитів: {n}",
       "{n} calls": "викликів: {n}"
@@ -508,6 +679,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "hi": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy इतिहास",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy इतिहास बंद है। सेटिंग्स में WorkBuddy सत्र चालू करें।",
+      "WorkBuddy history is not available on this computer.": "इस कंप्यूटर पर WorkBuddy इतिहास उपलब्ध नहीं है।",
+      "Load more": "और लोड करें",
+      "Not marked ended": "समाप्त नहीं किया गया",
+      "Retry": "पुनः प्रयास करें",
+      "No history yet": "अभी कोई इतिहास नहीं",
+      "Untitled session": "बिना शीर्षक सत्र",
       "All clear": "सब ठीक है",
       "Work in progress": "काम चल रहा है",
       "Needs attention": "ध्यान चाहिए",
@@ -517,7 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} और फ़ाइलें",
       "WorkBuddy usage": "WorkBuddy उपयोग",
       "This month": "इस महीने",
-      "Busiest models, all time": "सबसे अधिक उपयोग किए गए मॉडल, अब तक",
+      "All time": "पूरे समय में",
+      "Models in this task": "इस कार्य में उपयोग किए गए मॉडल",
       "{n} tokens": "{n} टोकन",
       "{n} credits": "{n} क्रेडिट",
       "{n} calls": "{n} कॉल"
@@ -533,6 +713,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "cs": {
     "panel": {
+      "WorkBuddy history": "Historie WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historie WorkBuddy je vypnutá. Zapněte relace WorkBuddy v Nastavení.",
+      "WorkBuddy history is not available on this computer.": "Historie WorkBuddy není v tomto počítači dostupná.",
+      "Load more": "Načíst další",
+      "Not marked ended": "Nedokončeno",
+      "Retry": "Znovu",
+      "No history yet": "Zatím žádná historie",
+      "Untitled session": "Relace bez názvu",
       "All clear": "Vše v pořádku",
       "Work in progress": "Práce běží",
       "Needs attention": "Vyžaduje pozornost",
@@ -542,7 +730,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "ještě {n} souborů",
       "WorkBuddy usage": "Využití WorkBuddy",
       "This month": "Tento měsíc",
-      "Busiest models, all time": "Nejpoužívanější modely, celkově",
+      "All time": "Za celou dobu",
+      "Models in this task": "Modely použité v této úloze",
       "{n} tokens": "tokeny: {n}",
       "{n} credits": "kredity: {n}",
       "{n} calls": "volání: {n}"
@@ -558,6 +747,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ar": {
     "panel": {
+      "WorkBuddy history": "سجل WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "سجل WorkBuddy متوقف. فعّل جلسات WorkBuddy في الإعدادات.",
+      "WorkBuddy history is not available on this computer.": "سجل WorkBuddy غير متاح على هذا الكمبيوتر.",
+      "Load more": "تحميل المزيد",
+      "Not marked ended": "لم ينته",
+      "Retry": "إعادة المحاولة",
+      "No history yet": "لا يوجد سجل بعد",
+      "Untitled session": "جلسة بدون عنوان",
       "All clear": "كل شيء على ما يرام",
       "Work in progress": "العمل جارٍ",
       "Needs attention": "يحتاج انتباهًا",
@@ -567,7 +764,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} ملفات أخرى",
       "WorkBuddy usage": "استخدام WorkBuddy",
       "This month": "هذا الشهر",
-      "Busiest models, all time": "النماذج الأكثر استخدامًا، منذ البداية",
+      "All time": "طوال الوقت",
+      "Models in this task": "النماذج المستخدمة في هذه المهمة",
       "{n} tokens": "{n} رمز",
       "{n} credits": "{n} رصيد",
       "{n} calls": "{n} استدعاء"
@@ -583,6 +781,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "zh-Hant": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 記錄",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 記錄已關閉。請在設定中開啟 WorkBuddy 工作階段。",
+      "WorkBuddy history is not available on this computer.": "此電腦上無法使用 WorkBuddy 記錄。",
+      "Load more": "載入更多",
+      "Not marked ended": "未標記結束",
+      "Retry": "重試",
+      "No history yet": "尚無記錄",
+      "Untitled session": "未命名工作階段",
       "All clear": "一切正常",
       "Work in progress": "正在處理",
       "Needs attention": "需要關注",
@@ -592,7 +798,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "還有 {n} 個檔案",
       "WorkBuddy usage": "WorkBuddy 用量",
       "This month": "本月",
-      "Busiest models, all time": "最常用的模型（全部時間）",
+      "All time": "全部時間",
+      "Models in this task": "此工作階段使用的模型",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} 額度",
       "{n} calls": "{n} 次呼叫"
@@ -616,6 +823,14 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "خواندن یا تغییر فهرست موارد همیشه مجاز ممکن نشد"
     },
     "panel": {
+      "WorkBuddy history": "تاریخچه WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "تاریخچه WorkBuddy خاموش است. جلسات WorkBuddy را در تنظیمات روشن کنید.",
+      "WorkBuddy history is not available on this computer.": "تاریخچه WorkBuddy در این رایانه در دسترس نیست.",
+      "Load more": "بارگذاری بیشتر",
+      "Not marked ended": "پایان نیافته",
+      "Retry": "تلاش دوباره",
+      "No history yet": "هنوز تاریخچه‌ای نیست",
+      "Untitled session": "جلسه بدون عنوان",
       "All clear": "همه‌چیز روبه‌راه",
       "Work in progress": "کار در جریان",
       "Needs attention": "نیازمند توجه",
@@ -625,7 +840,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} more files": "{n} فایل دیگر",
       "WorkBuddy usage": "مصرف WorkBuddy",
       "This month": "این ماه",
-      "Busiest models, all time": "پرکاربردترین مدل‌ها، در کل",
+      "All time": "تمام مدت",
+      "Models in this task": "مدل های استفاده شده در این وظیفه",
       "{n} tokens": "{n} توکن",
       "{n} credits": "{n} اعتبار",
       "{n} calls": "{n} فراخوانی"

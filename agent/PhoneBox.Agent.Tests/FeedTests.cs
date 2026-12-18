@@ -52,6 +52,20 @@ public sealed class FeedParserTests
         Assert.Equal(new DateTimeOffset(2026, 11, 17, 8, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), items[1].Published);
     }
 
+    // .NET knows windows-1251 and the other legacy code pages only once their provider is registered
+    [Fact]
+    public void AFeedInALegacyEncodingIsRead()
+    {
+        var cp1251 = CodePagesEncodingProvider.Instance.GetEncoding(1251)!;
+        var items = FeedParser.Parse(cp1251.GetBytes("""
+            <?xml version="1.0" encoding="windows-1251"?>
+            <rss version="2.0"><channel><title>Новости</title>
+              <item><title>Обзор — первый взгляд</title><link>https://example.com/a</link></item>
+            </channel></rss>
+            """), Base, "k", 50);
+        Assert.Equal("Обзор — первый взгляд", Assert.Single(items).Title);
+    }
+
     [Fact]
     public void AtomPrefersTheAlternateLinkAndHtmlTitlesBecomeText()
     {
@@ -176,6 +190,24 @@ public sealed class FeedParserTests
     [InlineData("31 Foo 2026 10:00 GMT")]
     [InlineData("31 Feb 2026 10:00 GMT")]
     public void UnreadableDatesAreZero(string raw) => Assert.Equal(0, FeedParser.ParseDate(raw));
+
+    [Fact]
+    public void ADateInNonAsciiDigitsDoesNotDropTheFeed()
+    {
+        // \d matched these too, then int.Parse threw
+        var items = Parse("<rss><channel>"
+            + "<item><title>a</title><link>https://example.com/a</link><pubDate>Mon, \u0661\u0666 Nov 2026 09:30:00 GMT</pubDate></item>"
+            + "<item><title>b</title><link>https://example.com/b</link><pubDate>Mon, 16 Nov 2026 09:30:00 GMT</pubDate></item>"
+            + "</channel></rss>");
+        Assert.Equal(2, items.Count);
+        Assert.Equal(0, items[0].Published);
+    }
+
+    [Theory]
+    [InlineData("Mon, 16 Nov 2026 09:30:00 +05:30", "2026-11-16T04:00:00Z")]
+    [InlineData("Mon, 16 Nov 2026 09:30:00 -03:00", "2026-11-16T12:30:00Z")]
+    public void DatesWithAColonInTheOffset(string raw, string utc) =>
+        Assert.Equal(DateTimeOffset.Parse(utc, System.Globalization.CultureInfo.InvariantCulture).ToUnixTimeMilliseconds(), FeedParser.ParseDate(raw));
 }
 
 public sealed class FeedHttpTests

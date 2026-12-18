@@ -12,7 +12,8 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonitor sessions, MediaMonitor media, SystemMonitor system,
     PrivacyMonitor privacy, CalendarMonitor calendar, ObsMonitor obs, QuotaMonitor quotas, GitHubMonitor github, BatteryMonitor batteries,
-    PingMonitor ping, AudioControl audio, ILogger<RuleEngine> log, WebsiteMonitor? websites = null, TrelloMonitor? trello = null, MailMonitor? mail = null) : BackgroundService
+    PingMonitor ping, AudioControl audio, ILogger<RuleEngine> log, WebsiteMonitor? websites = null, TrelloMonitor? trello = null, MailMonitor? mail = null,
+    DiscordMonitor? discord = null) : BackgroundService
 {
     /// <summary>CPU spikes are normal; the CPU rule waits this long unless the rule sets its own "for" time.</summary>
     private const int CpuSustainSec = 15;
@@ -22,7 +23,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     private sealed class RuleState(RuleConfig rule)
     {
         public RuleConfig Rule { get; } = rule;
-        public bool Active;
+        public bool StateActive;
+        public bool Active => StateActive || DiscordUntil != 0;
+        public readonly bool TracksDiscord = rule.HasDiscordEvent();
+        public long Cursor;
+        public long DiscordUntil;
+        public PushItem? HeldPush;
+        public Shortcut? HeldShortcut;
+        public DiscordMonitor.RuleEvent[] Events = [];
         public long TrueSince;
         public long FalseSince;
         // the events a "calendar-soon" rule has acted for since it became active: when windows overlap the condition
@@ -91,7 +99,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         {
             if (st.Active && st.Rule.WhileActive)
             {
-                Undo(st.Rule);
+                Undo(st);
                 // the edit or the pause took the effect back, not the condition: the new version (or the rule after the
                 // pause) may bring it back at once instead of waiting out the rest time
                 _fired.Remove(st.Rule.Id);
@@ -105,42 +113,62 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         var active = new List<string>();
         foreach (var (key, rule) in keys)
         {
-            if (!_states.TryGetValue(key, out var st)) _states[key] = st = new RuleState(rule);
+            if (!_states.TryGetValue(key, out var st)) _states[key] = st = new RuleState(rule) { Cursor = discord?.LatestRuleEventId ?? 0 };
+            if (st.TracksDiscord && discord is not null)
+            {
+                st.Events = discord.RuleEventsAfter(st.Cursor);
+                if (st.Events.Length > 0) st.Cursor = st.Events[^1].Id;
+            }
             IReadOnlyList<(string Key, string Detail)>? subjects = null;
             var allowed = Allowed(rule, clock);
             if (!allowed) st.Latched.Clear();
-            var (holds, detail) = allowed ? Eval(rule, st, "", out subjects) : (false, "");
+            var pulse = false;
+            // Track the state-only result separately so an event and a simultaneous rise fire just once.
+            var (_, detail, holds) = allowed ? Eval(rule, st, "", out subjects, out pulse) : (false, "", false);
             if (holds) { st.FalseSince = 0; if (st.TrueSince == 0) st.TrueSince = now; }
             else { st.TrueSince = 0; if (st.FalseSince == 0) st.FalseSince = now; }
 
             var sustainSec = SustainSec(rule);
-            var sustained = holds && now - st.TrueSince >= sustainSec * 1000L;
+            // A discarded event must never fall through to the state path with member names in detail.
+            var sustained = !pulse && holds && now - st.TrueSince >= sustainSec * 1000L;
             var cooled = !_fired.TryGetValue(rule.Id, out var last) || now - last >= rule.CooldownMin * 60_000L;
 
-            if (sustained && !st.Active && cooled)
+            // A state can end and rise again while an overlapping Discord window is still open.
+            var wasActive = st.Active;
+            if (now >= st.DiscordUntil) st.DiscordUntil = 0;
+            if (!holds && st.StateActive && now - st.FalseSince >= ReleaseMs(rule))
             {
-                st.Active = true;
-                _fired[rule.Id] = now;
-                foreach (var s in subjects ?? []) st.Subjects.Add(s.Key);
-                log.LogInformation("rule {Id} fired ({Detail})", rule.Id, detail);
-                Do(rule, detail);
+                st.StateActive = false;
+                st.Subjects.Clear();
             }
-            else if (sustained && st.Active && cooled && subjects?.Where(s => !st.Subjects.Contains(s.Key)).ToList() is { Count: > 0 } fresh)
+
+            var fromDiscord = pulse && cooled && discord?.IsCurrentRuleEvent(st.Cursor) == true;
+            if (fromDiscord || (sustained && !st.StateActive && cooled))
             {
-                // still active, but for other events now (their window overlapped the last one's): act as on a new
-                // window, for those only
+                var refresh = fromDiscord && st.DiscordUntil != 0 && (!holds || st.StateActive)
+                    && subjects?.Any(s => !st.Subjects.Contains(s.Key)) != true;
+                if (fromDiscord) st.DiscordUntil = now + (rule.HoldSec > 0 ? rule.HoldSec : 30) * 1000L;
+                if (holds) st.StateActive = true;
+                foreach (var s in subjects ?? []) st.Subjects.Add(s.Key);
+                _fired[rule.Id] = now;
+                if (fromDiscord) log.LogInformation("rule {Id} fired", rule.Id);
+                else log.LogInformation("rule {Id} fired ({Detail})", rule.Id, detail);
+                // A panel may have missed or dismissed the last request. It coalesces holds by rule ID.
+                Do(rule, detail, st, refresh);
+            }
+            else if (sustained && st.StateActive && cooled && subjects?.Where(s => !st.Subjects.Contains(s.Key)).ToList() is { Count: > 0 } fresh)
+            {
+                // Overlapping calendar windows can introduce new subjects while the rule stays active.
                 _fired[rule.Id] = now;
                 foreach (var s in fresh) st.Subjects.Add(s.Key);
                 var again = string.Join(" · ", fresh.Select(s => s.Detail));
                 log.LogInformation("rule {Id} fired again ({Detail})", rule.Id, again);
-                Do(rule, again);
+                Do(rule, again, st);
             }
-            else if (!holds && st.Active && now - st.FalseSince >= ReleaseMs(rule))
+            if (wasActive && !st.Active)
             {
-                st.Active = false;
-                st.Subjects.Clear();
                 log.LogInformation("rule {Id} ended", rule.Id);
-                if (rule.WhileActive) Undo(rule);
+                if (rule.WhileActive) Undo(st);
             }
             if (st.Active) active.Add(rule.Id);
         }
@@ -158,34 +186,52 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// any of its conditions, then turned around by "not". Every condition of a group is read on every pass, so a release
     /// value keeps track of its value even while another condition decides the group.
     /// </summary>
-    private (bool Holds, string Detail) Eval(RuleCondition c, RuleState st, string path, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    private (bool Holds, string Detail, bool WithoutEvents) Eval(RuleCondition c, RuleState st, string path, out IReadOnlyList<(string Key, string Detail)>? subjects, out bool pulse)
     {
+        pulse = false;
+        bool withoutEvents;
         bool holds;
         string detail;
         if (c.IsGroup)
         {
             var parts = new List<(bool Holds, string Detail, IReadOnlyList<(string Key, string Detail)>? Subjects)>();
+            withoutEvents = c.When == "all";
             var i = 0;
             foreach (var child in c.Conditions ?? [])
             {
-                var (h, d) = Eval(child, st, $"{path}/{i++}", out var s);
+                var (h, d, state) = Eval(child, st, $"{path}/{i++}", out var s, out var childPulse);
+                withoutEvents = c.When == "all" ? withoutEvents && state : withoutEvents || state;
+                pulse |= childPulse;
                 parts.Add((h, d, s));
             }
             holds = c.When == "all" ? parts.Count > 0 && parts.All(p => p.Holds) : parts.Any(p => p.Holds);
+            withoutEvents &= parts.Count > 0;
+            pulse &= holds;
             var on = parts.Where(p => p.Holds).ToList();
             detail = string.Join(" · ", on.Select(p => p.Detail).Where(d => d.Length > 0));
             var all = on.SelectMany(p => p.Subjects ?? []).ToList();
             subjects = all.Count > 0 ? all : null;
         }
+        else if (c.When is "discord-joined" or "discord-left")
+        {
+            withoutEvents = false;
+            var names = (c.Match ?? "").Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var matches = st.Events.Where(e => e.Kind == c.When && (string.IsNullOrWhiteSpace(c.Match) ||
+                names.Any(n => n.All(char.IsAsciiDigit) ? e.MemberId == n : e.Name.Contains(n, StringComparison.OrdinalIgnoreCase)))).ToList();
+            holds = pulse = matches.Count > 0;
+            detail = string.Join(", ", matches.Select(e => e.Name));
+            subjects = null;
+        }
         else
         {
             (holds, detail) = Check(c, st.Latched.Contains(path), out subjects);
+            withoutEvents = holds;
             if (c.ReleaseArg is not null && holds) st.Latched.Add(path); else st.Latched.Remove(path);
         }
         // "not": there is nothing to tell about a thing that is not happening
-        if (c.Not) { holds = !holds; detail = ""; subjects = null; }
+        if (c.Not) { withoutEvents = !withoutEvents; holds = !holds; detail = ""; subjects = null; }
         if (!holds) { detail = ""; subjects = null; }
-        return (holds, detail);
+        return (holds, detail, withoutEvents);
     }
 
     /// <summary>The rule's extra conditions: only on some days, only at some hours.</summary>
@@ -211,9 +257,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     }
 
     /// <summary>Runs a rule's action once, regardless of its condition (the Test button in the settings).</summary>
-    public void Test(RuleConfig rule) => Do(rule, "test");
+    public void Test(RuleConfig rule)
+    {
+        // A preview has no owner or release timer for a temporary push.
+        if (rule.Then == "push" && rule.WhileActive && rule.HasDiscordEvent()) return;
+        Do(rule, "test");
+    }
 
-    private void Do(RuleConfig r, string detail)
+    private void Do(RuleConfig r, string detail, RuleState? state = null, bool refreshing = false)
     {
         switch (r.Then)
         {
@@ -221,24 +272,36 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 push.Emit("goto", JsonSerializer.SerializeToElement(new
                 {
                     page = r.Page, rule = r.Id, hold = r.WhileActive, name = r.Name.Length > 0 ? r.Name : null,
-                    detail, priority = r.Priority, countdown = r.CountdownSec,
+                    detail = r.HasDiscordEvent() ? "" : detail, priority = r.Priority, countdown = r.CountdownSec,
                 }));
                 break;
             case "notify":
                 var title = r.Name.Length > 0 ? r.Name : "PhoneBox";
-                var text = string.IsNullOrWhiteSpace(r.Text) ? detail : r.Text.Replace("{detail}", detail);
+                var text = string.IsNullOrWhiteSpace(r.Text)
+                    ? (r.HasDiscordEvent() ? "Discord" : detail)
+                    : r.Text.Replace("{detail}", detail);
                 push.Emit("notify", JsonSerializer.SerializeToElement(new { title, text, level = r.Level ?? "info", wake = r.Level is "warn" or "error", sound = r.Sound ? true : (bool?)null }));
                 break;
             case "push" when !string.IsNullOrWhiteSpace(r.Key) && PushStore.ValidKey(r.Key):
                 var value = (r.PushValue ?? "true").Replace("{detail}", detail);
-                push.Set(r.Key, PushStore.ParseValue(value), null);
+                if (state is { TracksDiscord: true } && r.WhileActive)
+                    state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value)) ?? state.HeldPush;
+                else push.Set(r.Key, PushStore.ParseValue(value), null);
                 break;
             case "shortcut" when !string.IsNullOrWhiteSpace(r.Shortcut):
                 var cfgNow = config.Get();
                 if (r.WhileActive && cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is { } target
-                    && (target.Toggle || target.Cmd == "builtin:mute") && Shortcuts.State(target, push, audio) == true)
-                    break;
-                if (Shortcuts.Run(cfgNow, r.Shortcut, log, push, audio) is { } error) log.LogWarning("rule {Id}: {Error}", r.Id, error);
+                    && (target.Toggle || target.Cmd == "builtin:mute"))
+                {
+                    if (refreshing) break;
+                    if (state is { TracksDiscord: true }) state.HeldShortcut = target;
+                    if (Shortcuts.State(target, push, audio) == true) break;
+                }
+                if (Shortcuts.Run(cfgNow, r.Shortcut, log, push, audio) is { } error)
+                {
+                    if (state is not null) state.HeldShortcut = null;
+                    log.LogWarning("rule {Id}: {Error}", r.Id, error);
+                }
                 break;
             case "night":
                 // no event: the phone shows the night screen while the rule is in its active list and goes back when
@@ -247,15 +310,22 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         }
     }
 
-    private void Undo(RuleConfig r)
+    private void Undo(RuleState st)
     {
+        var r = st.Rule;
         if (r.Then == "goto") push.Emit("back", JsonSerializer.SerializeToElement(new { rule = r.Id }));
-        else if (r.Then == "push" && !string.IsNullOrWhiteSpace(r.Key)) push.Remove(r.Key);
+        else if (r.Then == "push" && !string.IsNullOrWhiteSpace(r.Key))
+        {
+            if (!st.TracksDiscord) push.Remove(r.Key);
+            else if (st.HeldPush is { } written) push.Remove(r.Key, written);
+            st.HeldPush = null;
+        }
         else if (r.Then == "shortcut")
         {
             // one settings snapshot for the lookup and the run: a save in between must not run another shortcut
             var cfgNow = config.Get();
             if (cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is not { } sc
+                || (st.TracksDiscord && !ReferenceEquals(st.HeldShortcut, sc))
                 || !(sc.Toggle || sc.Cmd == "builtin:mute") || Shortcuts.State(sc, push, audio) == false) return;
             // another "while active" rule still holds the same toggle on (Do skipped it because it was on already):
             // only the last one to end switches it off
@@ -397,6 +467,47 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                     if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
                     var hit = q.Limits.Where(l => l.Percent >= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
                     if (hit is not null) return (true, $"{q.Name} {hit.Label} {hit.Percent:0}%");
+                }
+                return (false, "");
+            }
+            case "quota-below":
+            {
+                // what is left of the window, not what is used: "20% or less left" is above 80% used
+                var limit = r.Value ?? 20;
+                foreach (var q in quotas.Snapshot())
+                {
+                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    var hit = q.Limits.Where(l => 100 - l.Percent <= limit).OrderByDescending(l => l.Percent).FirstOrDefault();
+                    if (hit is not null) return (true, $"{q.Name} {hit.Label} {Math.Max(0, 100 - hit.Percent):0}% left");
+                }
+                return (false, "");
+            }
+            case "quota-error":
+            {
+                // a key that was refused, a provider that answered with an error, an account without a key: the card says so
+                foreach (var q in quotas.Snapshot())
+                {
+                    if (string.IsNullOrWhiteSpace(q.Error)) continue;
+                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    return (true, $"{q.Name}: {q.Error}");
+                }
+                return (false, "");
+            }
+            case "quota-stale":
+            {
+                // a reading older than N minutes, for a provider an enabled page still shows: a provider that was switched
+                // off on purpose is not polled, so its old reading is not stale. An error keeps the old UpdatedAt (a failed
+                // refresh), which is exactly the reading that stopped refreshing: it counts here as well as in quota-error.
+                var minutes = r.Value ?? 60;
+                var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var cfg = config.Get();
+                foreach (var q in quotas.Snapshot())
+                {
+                    if (names.Length > 0 && !names.Any(n => q.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || q.Name.Contains(n, StringComparison.OrdinalIgnoreCase))) continue;
+                    if (q.UpdatedAt is not { } updated) continue; // never read: no age yet
+                    if (!cfg.ShowsQuota(q.Id)) continue;
+                    if (now - updated < minutes * 60_000L) continue;
+                    return (true, $"{q.Name}: no update for {Age(now - updated)}");
                 }
                 return (false, "");
             }

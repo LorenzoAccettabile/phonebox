@@ -92,6 +92,26 @@ public sealed class SpotifyControlTests
     }
 
     [Fact]
+    public async Task ARefusedSignInSaysWhySpotifyRefusedIt()
+    {
+        // #1887: the callback page and the log name Spotify's reason; the code never appears in it
+        using var fixture = new Fixture();
+        using var spotify = fixture.Create(_ => Task.FromResult(Json("""{"error":"invalid_grant","error_description":"Invalid redirect URI"}""", HttpStatusCode.BadRequest)));
+        var state = QueryHelpers.ParseQuery(new Uri(spotify.Begin()).Query)["state"].ToString();
+        var error = await Assert.ThrowsAsync<IOException>(() => spotify.Complete(state, "secret-code", default));
+        Assert.StartsWith("Spotify refused the sign-in with HTTP 400 (invalid_grant: Invalid redirect URI)", error.Message);
+        Assert.DoesNotContain("secret-code", error.Message);
+    }
+
+    [Theory]
+    [InlineData(400, """{"error":"invalid_client"}""", "Spotify refused the sign-in with HTTP 400 (invalid_client)")]
+    [InlineData(400, """{"error_description":"line\nbreak"}""", "Spotify refused the sign-in with HTTP 400 (linebreak)")]
+    [InlineData(502, "<html>bad gateway</html>", "Spotify refused the sign-in with HTTP 502")]
+    [InlineData(500, null, "Spotify refused the sign-in with HTTP 500")]
+    public void TokenRefusalsKeepToSpotifysOwnWords(int status, string? body, string expected) =>
+        Assert.Equal(expected, SpotifyControl.TokenRefusal(status, body));
+
+    [Fact]
     public async Task PkceUsesSingleUseStateAndDoesNotWriteTokensIntoSettings()
     {
         using var fixture = new Fixture(); var calls = 0; string? tokenBody = null;

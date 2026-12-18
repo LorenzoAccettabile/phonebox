@@ -171,3 +171,125 @@ test('short time labels keep agenda titles aligned at the default font size', as
     titles.map(title => title.getBoundingClientRect().left));
   expect(titleStarts[0]).toBeCloseTo(titleStarts[1], 0);
 });
+
+for (const compact of [false, true]) {
+  for (const showCountdown of [undefined, false]) {
+    const mode = compact ? 'compact' : 'full';
+    test('Agenda ' + mode + ' countdown ' + (showCountdown === false ? 'can be hidden' : 'is on by default'), async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-03-10T19:00:00Z'));
+      await page.addInitScript(({ compact, showCountdown }) => {
+        const height = compact ? 1 : 6;
+        const options = { showCountdown };
+        const config = JSON.stringify({
+          night: { enabled: false }, rules: [], shortcuts: [],
+          display: { language: 'en', hour12: false },
+          pages: [{ id: 'agenda-countdown', title: 'Agenda', widgets: [
+            { id: 'agenda', type: 'agenda', x: 0, y: 0, w: 6, h: height, options },
+            { id: 'stack', type: 'stack', x: 6, y: 0, w: 6, h: height, options: {
+              widgets: [{ id: 'stack-agenda', type: 'agenda', options }],
+            } },
+          ] }],
+        });
+        localStorage.setItem('cfg', config);
+        localStorage.setItem('pb-demo-config', config);
+      }, { compact, showCountdown });
+      await page.goto('/panel/');
+      const cards = page.locator('[data-id="agenda-countdown"] .w-agenda');
+      await expect(cards).toHaveCount(2);
+      await page.evaluate(async () => {
+        const { D, emit } = await import('/panel/main.js');
+        const now = Date.now();
+        D.calendar = { updated: now, events: [
+          { title: 'Test event', start: now + 3_600_000, end: now + 7_200_000, calendar: 'Demo', color: '#60a5fa' },
+        ] };
+        emit('calendar');
+      });
+
+      for (const card of await cards.all()) {
+        await expect(card).toContainText('Test event');
+        await expect(card).toContainText('16:00');
+        if (showCountdown === false) {
+          if (compact) await expect(card.locator('.ag-big-s')).toHaveText('Today · 16:00');
+          else await expect(card.locator('.ag-when')).toBeEmpty();
+        } else {
+          await expect(card.locator(compact ? '.ag-big-s' : '.ag-when')).toContainText(/\bin 1 h/i);
+        }
+      }
+    });
+  }
+}
+
+for (const compact of [false, true]) {
+  const size = compact ? 'compact' : 'full';
+  for (const inStack of [false, true]) {
+    test('Agenda ' + size + ' end time can be hidden per widget' + (inStack ? ' in a Smart Stack' : ''), async ({ page }) => {
+      await page.clock.setFixedTime(new Date('2026-03-10T19:00:00Z'));
+      await page.addInitScript(({ compact, inStack }) => {
+        const height = compact ? 1 : 6;
+        const defaultOptions = { showCountdown: false };
+        const hiddenOptions = { showEndTime: false };
+        const agenda = (id, x, options) => inStack
+          ? { id, type: 'stack', x, y: 0, w: 6, h: height, options: {
+            widgets: [{ id: id + '-child', type: 'agenda', options }],
+          } }
+          : { id, type: 'agenda', x, y: 0, w: 6, h: height, options };
+        const config = JSON.stringify({
+          night: { enabled: false }, rules: [], shortcuts: [],
+          display: { language: 'de', hour12: false },
+          pages: [{ id: 'agenda-end-time', title: 'Agenda', widgets: [
+            agenda('default-agenda', 0, defaultOptions),
+            agenda('hidden-agenda', 6, hiddenOptions),
+          ] }],
+        });
+        localStorage.setItem('cfg', config);
+        localStorage.setItem('pb-demo-config', config);
+      }, { compact, inStack });
+      await page.goto('/panel/');
+      const cards = page.locator('[data-id="agenda-end-time"] .w-agenda');
+      await expect(cards.first()).toBeVisible();
+      await expect(cards).toHaveCount(2);
+      await page.evaluate(async () => {
+        const { D, emit } = await import('/panel/main.js');
+        const now = Date.now();
+        D.calendar = { updated: now, events: [
+          { title: 'Running event', start: now - 1_800_000, end: now + 1_800_000, calendar: 'Demo', color: '#60a5fa' },
+          { title: 'Next event', start: now + 3_600_000, end: now + 7_200_000, calendar: 'Demo', color: '#60a5fa' },
+        ] };
+        emit('calendar');
+      });
+
+      const [defaultCard, hiddenCard] = await cards.all();
+      if (compact) {
+        await expect(defaultCard.locator('.ag-big-s')).toHaveText('Jetzt · bis 15:30');
+        await expect(hiddenCard.locator('.ag-big-s')).toHaveText('Jetzt · 14:30');
+        await expect(hiddenCard.locator('.ag-big-t')).toHaveText('Running event');
+        await expect(hiddenCard.locator('.ag-big-s')).toHaveCSS('color', 'rgb(96, 165, 250)');
+      } else {
+        const running = hiddenCard.locator('.ag-row.now');
+        await expect(defaultCard.locator('.ag-row.now .ag-when')).toHaveText('bis 15:30');
+        await expect(running.locator('.ag-title')).toHaveText('Running event');
+        await expect(running.locator('.ag-time')).toHaveText('14:30');
+        await expect(running.locator('.ag-when')).toBeEmpty();
+        await expect(defaultCard.locator('.ag-row').filter({ hasText: 'Next event' }).locator('.ag-when')).toBeEmpty();
+        await expect(hiddenCard.locator('.ag-row').filter({ hasText: 'Next event' }).locator('.ag-when')).not.toBeEmpty();
+      }
+    });
+  }
+}
+
+
+test('Agenda end time labels are available in all interface languages', async ({ page }) => {
+  await page.goto('/panel/');
+  const { missing, english } = await page.evaluate(() => {
+    const { LANGUAGES, CATALOG, PANEL, setLang, tc, tp } = window.PhoneBoxI18n;
+    const label = 'Show end time for ongoing events';
+    const missing = LANGUAGES.map(({ code }) => code).filter(code => code !== 'en' &&
+      (!CATALOG[code]?.[label]?.trim()
+       || !PANEL[code]?.Now?.trim()
+       || !PANEL[code]?.['until {time}']?.includes('{time}')));
+    setLang('en');
+    return { missing, english: [tc(label), tp('Now'), tp('until {time}')] };
+  });
+  expect(missing).toEqual([]);
+  expect(english).toEqual(['Show end time for ongoing events', 'Now', 'until {time}']);
+});

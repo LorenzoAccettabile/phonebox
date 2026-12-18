@@ -55,8 +55,14 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
 
     public static bool RunningInBundle => OperatingSystem.IsMacOS() && BundleDir(AppContext.BaseDirectory) is not null;
 
-    /// <summary>The agent can replace itself: from the install folder (setup, zip) or as PhoneBox.app (disk image).</summary>
-    public static bool CanUpdateAgent => RunningInstalled || RunningInBundle;
+    /// <summary>
+    /// The agent can replace itself: from the install folder (setup, zip) or as PhoneBox.app (disk image), and never when a
+    /// package manager installed it (<see cref="PackageMarker"/>), even from one of those folders.
+    /// </summary>
+    public static bool CanUpdateAgent => CanUpdate(PackageMarker.ManagedBy, RunningInstalled, RunningInBundle);
+
+    internal static bool CanUpdate(string? managedBy, bool runningInstalled, bool runningInBundle) =>
+        managedBy is null && (runningInstalled || runningInBundle);
 
     /// <summary>
     /// On macOS/Linux the .NET host reports the agent's folder with symbolic links resolved, while the install folder
@@ -103,8 +109,14 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("PhoneBox/" + AppPaths.Version);
         _http.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
         CleanupOldFiles();
-        if (RunningInBundle) CleanupBundleLeftovers(BundleDir(AppContext.BaseDirectory)!);
-        if (RunningInstalled) RemoveFrameworkDependentLeftovers(InstallDir, SingleFile);
+        // a packaged agent's files belong to its package manager: nothing next to it is removed
+        if (PackageMarker.ManagedBy is { } manager)
+            log.LogInformation("installed by a package manager ({Manager}): it updates the agent, PhoneBox only the phone app", manager);
+        else
+        {
+            if (RunningInBundle) CleanupBundleLeftovers(BundleDir(AppContext.BaseDirectory)!);
+            if (RunningInstalled) RemoveFrameworkDependentLeftovers(InstallDir, SingleFile);
+        }
         await Task.Delay(TimeSpan.FromSeconds(20), ct);
         var nextCheck = DateTime.MinValue;
         while (!ct.IsCancellationRequested)

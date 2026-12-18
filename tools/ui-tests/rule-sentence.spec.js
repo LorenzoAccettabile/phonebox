@@ -102,6 +102,26 @@ test('the phone battery conditions are offered, default to 20 and 80, and save',
   expect(await savedRule(page)).toMatchObject({ when: 'phone-battery-above', value: 90 });
 });
 
+test('the quota conditions are offered, default to 20% left and 60 min, and read out', async ({ page }) => {
+  const card = (await openRules(page, 'en', [
+    { id: 'q', name: 'Quota', enabled: true, when: 'quota-below', then: 'notify', text: '{detail}', whileActive: false },
+  ])).first();
+  const trigger = card.locator('select').first();
+  await expect(trigger.locator('option[value="quota-below"]')).toHaveText('an AI quota is left at or below');
+  await expect(card.locator('input[type="number"]').first()).toHaveValue('20');
+  await expect(sentence(card)).toHaveText('When an AI quota has 20% or less left, show the notification “{detail}”.');
+
+  await trigger.selectOption('quota-error');
+  await expect(sentence(card)).toHaveText('When an AI quota has an error, show the notification “{detail}”.');
+
+  await trigger.selectOption('quota-stale');
+  await expect(card.locator('input[type="number"]').first()).toHaveValue('60');
+  await expect(sentence(card)).toHaveText('When an AI quota has had no update for 60 min, show the notification “{detail}”.');
+
+  await card.locator('input.grow.technical-input').fill('work');
+  await expect(sentence(card)).toHaveText('When an AI quota has had no update for 60 min (matching work), show the notification “{detail}”.');
+});
+
 test('the sentence and the new labels are translated', async ({ page }) => {
   const card = (await openRules(page, 'de', [
     { id: 'p', name: 'Phone', enabled: true, when: 'phone-battery-below', value: 15, then: 'notify', whileActive: false },
@@ -133,11 +153,58 @@ test('every language has all the sentence strings and the new labels', async ({ 
     const out = [];
     for (const [code, pack] of Object.entries(data)) {
       for (const k of keys) if (!pack.strings?.[k]) out.push(`${code} ${k}`);
-      if (code !== 'en') for (const k of ['the phone battery is at or below', 'the phone battery is at or above', '% (not charging)']) if (!pack.catalog?.[k]) out.push(`${code} ${k}`);
+      if (code !== 'en') for (const k of ['the phone battery is at or below', 'the phone battery is at or above', '% (not charging)', 'an AI quota is left at or below', 'an AI quota has an error', 'an AI quota has not been updated for']) if (!pack.catalog?.[k]) out.push(`${code} ${k}`);
     }
     return { languages: Object.keys(data).length, keys: keys.length, out };
   });
   expect(result.languages).toBe(25);
   expect(result.keys).toBeGreaterThan(50);
   expect(result.out).toEqual([]);
+});
+
+test('Discord voice events translate, filter and hide sustained options', async ({ page }) => {
+  const card = (await openRules(page, 'pt-BR', [
+    { id: 'voice', enabled: true, when: 'cpu-above', forSec: 30, holdSec: 10, then: 'notify', text: 'Discord' },
+  ])).first();
+  const trigger = card.locator('select').first();
+  await trigger.selectOption('discord-joined');
+  await expect(sentence(card)).toContainText('alguém entra');
+  await expect(card.locator('.rnot, option[value="night"]')).toHaveCount(0);
+  await trigger.selectOption('discord-left');
+  await card.getByPlaceholder(/nome ou ID/).fill('Ana');
+  await expect(sentence(card)).toContainText('alguém sai');
+  await expect(sentence(card)).toContainText('Ana');
+});
+
+test('Discord page rules expose Hold and While active and keep the existing trigger order', async ({ page }) => {
+  const card = (await openRules(page, 'en', [
+    { id: 'voice', enabled: true, when: 'always', then: 'goto', page: 'home', whileActive: true },
+  ])).first();
+  const trigger = card.locator('select').first();
+  const options = trigger.locator('option');
+  await expect(options.first()).toHaveAttribute('value', 'session-waiting');
+  await expect(options.last()).toHaveAttribute('value', 'discord-left');
+  await trigger.selectOption('discord-joined');
+  await expect(sentence(card)).toContainText('30 s');
+  const hold = card.locator('details.ropts input[type="number"][max="3600"]');
+  await card.locator('details.ropts summary').click();
+  await expect(hold).toHaveValue('30');
+  await hold.fill('8');
+  await expect(sentence(card)).toContainText('8 s');
+  const undo = card.locator('label.check input[type="checkbox"]').filter({ visible: true }).last();
+  await expect(undo).toBeChecked();
+  await undo.uncheck();
+  await trigger.selectOption('discord-left');
+  await expect(hold).toHaveValue('8');
+  await expect(undo).not.toBeChecked();
+});
+
+test('temporary Discord pushes cannot be tested as permanent writes', async ({ page }) => {
+  const card = (await openRules(page, 'en', [
+    { id: 'voice', enabled: true, when: 'discord-left', then: 'push', key: 'voice', whileActive: true },
+  ])).first();
+  const run = card.getByRole('button', { name: 'Test', exact: true });
+  await expect(run).toHaveCount(0);
+  await card.locator('label.check input[type="checkbox"]').filter({ visible: true }).last().uncheck();
+  await expect(run).toBeVisible();
 });

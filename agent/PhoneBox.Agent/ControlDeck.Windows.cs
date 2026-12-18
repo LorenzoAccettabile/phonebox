@@ -47,13 +47,31 @@ internal sealed partial class WindowsDeckNative
         lock (_hardwareGate) _monitorAt = 0;
         return ok;
     }
-    private static int? Physical(Screen screen, Func<nint, int?> use)
+    private static int? Physical(Screen screen, Func<nint, int?> use) =>
+        Physicals<int?>(screen, items => { foreach (var item in items) if (use(item.Handle) is { } value) return value; return null; });
+
+    // VCP 0xD6: 1 on, 4 off; one result per physical monitor, none without DDC/CI access
+    internal static bool[] Power(Screen screen, bool on) =>
+        Physicals(screen, items => items.Select(item => Vcp(item.Handle, 0xD6, on ? 1u : 4u)).ToArray()) ?? [];
+
+    private static bool Vcp(nint handle, byte code, uint value)
+    {
+        // DDC/CI on a busy bus can drop a write
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            if (SetVCPFeature(handle, code, value)) return true;
+            Thread.Sleep(50);
+        }
+        return false;
+    }
+
+    private static T? Physicals<T>(Screen screen, Func<PhysicalMonitor[], T?> use)
     {
         var monitor = MonitorFromPoint(new Point { X = screen.Bounds.Left + 1, Y = screen.Bounds.Top + 1 }, 2);
-        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return null;
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return default;
         var items = new PhysicalMonitor[count];
-        if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return null;
-        try { foreach (var item in items) if (use(item.Handle) is { } value) return value; return null; }
+        if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return default;
+        try { return use(items); }
         finally { DestroyPhysicalMonitors(count, items); }
     }
 
@@ -245,6 +263,7 @@ internal sealed partial class WindowsDeckNative
     [DllImport("dxva2.dll")] private static extern bool DestroyPhysicalMonitors(uint count, PhysicalMonitor[] monitors);
     [DllImport("dxva2.dll")] private static extern bool GetMonitorBrightness(nint h, out uint min, out uint current, out uint max);
     [DllImport("dxva2.dll")] private static extern bool SetMonitorBrightness(nint h, uint brightness);
+    [DllImport("dxva2.dll")] private static extern bool SetVCPFeature(nint h, byte code, uint value);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool EnumDisplaySettingsEx(string name, int mode, ref DisplayMode settings, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int ChangeDisplaySettingsEx(string name, ref DisplayMode settings, nint window, uint flags, nint parameter);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint h, int mode);

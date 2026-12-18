@@ -27,6 +27,17 @@ the same on every change. It installs into `%LOCALAPPDATA%\PhoneBox\app`, so the
 in the `.iss` must never change. Inno Setup is pinned in `tools/install-inno-setup.ps1`: bump it there and the next run tests it.
 The installer file itself is not Authenticode-signed (SignPath signs `PhoneBoxAgent.exe`).
 
+Each Linux leg also packs the same files as its zip into `PhoneBoxAgent-<version>-<rid>.tar.gz` with `tar`, which keeps
+the agent's run bit (`Compress-Archive` stores no Unix permissions), and checks that it did. The zip stays: the agent updates
+itself from it, never from the tarball. Both are in `SHA256SUMS-<version>.txt` and the attestation.
+
+The same leg then makes `PhoneBox-<version>-linux-<x64|arm64>.deb` and `PhoneBox-<version>-linux-<x86_64|aarch64>.rpm`
+from that `out/` folder with `tools/make-linux-packages.sh` (layout in `packaging/linux/`). nfpm is pinned in the script and
+checked against the SHA-256 its release published: to bump it, change `NFPM_VERSION` and both hashes from that release's
+`checksums.txt`. `tools/test-linux-packages.py` checks that both packages hold every file of `out/` byte for byte, then
+installs the `.deb` on the runner, starts its agent (which must report `managedBy: deb`) and removes it. The packages ship
+the `packaged` marker, so their agent never updates itself; they are in `SHA256SUMS-<version>.txt` and the attestation.
+
 Published releases update the Scoop bucket and generate winget manifests in a follow-up commit.
 Winget manifests are prepared for submission; generation alone does not mean the package is accepted into winget-pkgs.
 

@@ -248,6 +248,7 @@ public sealed class MediaMonitor : BackgroundService
                 return;
             }
             if (_macArtKey.Length > 0) { _macArtKey = ""; _macArtEncoded = ""; _artUrl = "\0"; }
+            if (OperatingSystem.IsLinux()) art = SandboxedArtUrl(art, _readPlayer, PlayerRoot);
             var artKey = ArtKey(art);
             // Spotify's AppleScript has no artwork url for a song from its Local Files: the file's own cover, looked up
             // by the song's tags (the empty url is the same for every such song)
@@ -655,9 +656,12 @@ public sealed class MediaMonitor : BackgroundService
             // Chrome does the same every second or two while a video plays (Chrome 158 on macOS 27: checked), at times
             // without the artwork in that update, so the cover was dropped and its artId moved on about once a second
             // and the phone kept reloading it. Deezer (8.0.10, Electron 38, on macOS 27: checked) publishes a new one about
-            // once a second, each first without the artwork. The artist and album (with the title in sourceKey) still tell
-            // apart two tracks of the same name.
-            if (bundle is "com.spotify.client" or "com.google.Chrome" or "com.deezer.deezer-desktop" && uniqueId.Length == 0)
+            // once a second, each first without the artwork. Arc (1.173.1) and Brave (1.101.63), which are built on
+            // Chromium like Chrome, publish one on every play and pause and again a moment after a track starts, each
+            // first without the artwork (Chromium 159, YouTube Music, on macOS 27: checked). The artist and album (with the
+            // title in sourceKey) still tell apart two tracks of the same name.
+            if (uniqueId.Length == 0 && bundle is "com.spotify.client" or "com.google.Chrome" or "com.deezer.deezer-desktop"
+                    or "company.thebrowser.Browser" or "com.brave.Browser")
                 itemId = Str("Artist", "artist") + "\n" + Str("Album", "album");
             var positionKey = sourceKey + "\n" + itemId;
             var now = sampledAt ?? DateTimeOffset.UtcNow;
@@ -1149,6 +1153,46 @@ public sealed class MediaMonitor : BackgroundService
         var path = Uri.UnescapeDataString(uri.AbsolutePath);
         if (!File.Exists(path) && uri.IsFile) path = uri.LocalPath;
         return HasAllowedArtExtension(path) && File.Exists(path) ? path : null;
+    }
+
+    /// <summary>
+    /// A sandboxed player's art file, as the agent can read it. A browser installed as a Snap has a /tmp of its own, so
+    /// the file:///tmp/... it names is not there for the agent (#1216); the same file is under the player's root,
+    /// /proc/PID/root, which the user can read. Only a name the allow-list already lets through
+    /// (<see cref="HasAllowedArtExtension"/>) is looked for there, and only when it is missing on this side. Tested with
+    /// Snap only: a Flatpak player is untested.
+    /// </summary>
+    internal static string SandboxedArtUrl(string url, string? player, Func<string, string?> rootOf)
+    {
+        if (player is null || !url.StartsWith("file://", StringComparison.OrdinalIgnoreCase)
+            || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.IsUnc) return url;
+        var path = Uri.UnescapeDataString(uri.AbsolutePath);
+        if (!IsAbsolutePosix(path) || !HasAllowedArtExtension(path) || File.Exists(path) || rootOf(player) is not { } root) return url;
+        return File.Exists(root + path) ? "file://" + root + uri.AbsolutePath : url;
+    }
+
+    /// <summary>The player whose root was last looked up, that root, and when (TickCount64), so D-Bus is asked at most once
+    /// a minute per player.</summary>
+    private (string Player, string? Root, long At) _playerRoot = ("", null, 0);
+
+    /// <summary>
+    /// /proc/PID/root of the process that owns the player's MPRIS bus name, as the bus itself reports it (a name such as
+    /// "chromium.instance1234" is the player's own choice). Null when that can't be read; when a later lookup fails, the
+    /// previous root while it is still there.
+    /// </summary>
+    private string? PlayerRoot(string player)
+    {
+        // looked up again a minute later: the lookup failed, the player restarted, or its name went to another process
+        if (_playerRoot.Player != player || Environment.TickCount64 - _playerRoot.At >= 60_000)
+        {
+            var reply = Sh.Run("busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+                "GetConnectionUnixProcessID", "s", "org.mpris.MediaPlayer2." + player)?.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            // a lookup that failed (busctl failed or timed out) keeps the player's root while that process is still there
+            var kept = _playerRoot.Player == player && _playerRoot.Root is { } old && Directory.Exists(old) ? old : null;
+            _playerRoot = (player, reply is ["u", var pid] && int.TryParse(pid, NumberStyles.None, CultureInfo.InvariantCulture, out var id) && id > 0
+                ? $"/proc/{id}/root" : kept, Environment.TickCount64);
+        }
+        return _playerRoot.Root;
     }
 
     internal static bool IsTrustedArtOrigin(string url, string? origin) =>

@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
@@ -19,7 +20,9 @@ public sealed record GpuInfo(string Name, double? Util, double? Temp, double? Po
     double? SharedUsed = null, double? SharedTotal = null, double? PowerPct = null, double? FanRpm = null,
     double? TempMax = null, string? Driver = null);
 
-public sealed record DiskInfo(string Name, double UsedGb, double TotalGb);
+/// <summary>IsSystem marks the volume the operating system runs from (only sent when true).</summary>
+public sealed record DiskInfo(string Name, double UsedGb, double TotalGb,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSystem = false);
 
 public sealed record CpuCoreReading(int Number, double? Temperature, double? ClockMhz, double? Load);
 
@@ -940,8 +943,10 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         // each volume is read once; one that fails is left out before the de-duplication, so it cannot hide a healthy one
         var read = drives.Select(ReadVolume).Where(v => v is not null).Select(v => v!.Value);
         if (!OperatingSystem.IsWindows()) read = read.DistinctBy(v => (v.Total, v.Free / (1L << 30)));
+        var systemRoot = SystemRoot();
         return read
-            .Select(v => new DiskInfo(DiskLabel(v.Name), Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb)))
+            .Select(v => new DiskInfo(DiskLabel(v.Name), Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb),
+                IsSystemVolume(v.Name, systemRoot)))
             .Take(MaxDisks)
             .ToList();
     }
@@ -972,6 +977,22 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
     private const int MaxDisks = 26;
 
     private static long SafeSize(DriveInfo d) { try { return d.TotalSize; } catch { return 0; } }
+
+    /// <summary>Where the operating system runs from: Windows' own drive (not always C:), "/" elsewhere.</summary>
+    private static string SystemRoot()
+    {
+        if (!OperatingSystem.IsWindows()) return "/";
+        try { return Path.GetPathRoot(Environment.SystemDirectory) ?? ""; }
+        catch { return ""; }
+    }
+
+    /// <summary>Whether a volume's root (C:\, /) is the system root, so the panel's Drive option can default to it.</summary>
+    internal static bool IsSystemVolume(string root, string systemRoot)
+    {
+        if (string.IsNullOrEmpty(root) || string.IsNullOrEmpty(systemRoot)) return false;
+        if (systemRoot == "/") return root == "/";
+        return string.Equals(root.TrimEnd('\\', '/'), systemRoot.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+    }
 
     private static string DiskLabel(string name) =>
         OperatingSystem.IsWindows() ? name.TrimEnd('\\') : name == "/" ? "/" : Path.GetFileName(name.TrimEnd('/'));

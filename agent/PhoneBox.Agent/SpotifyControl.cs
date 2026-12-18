@@ -95,7 +95,8 @@ public sealed partial class SpotifyControl : IDisposable
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://accounts.spotify.com/api/token") { Content = new FormUrlEncodedContent(fields) };
         using var response = await _http.SendAsync(request, ct);
-        if (!response.IsSuccessStatusCode) throw new IOException("Spotify authorization failed; reconnect from desktop settings");
+        if (!response.IsSuccessStatusCode)
+            throw new IOException(TokenRefusal((int)response.StatusCode, await ReadSafely(response, ct)) + "; reconnect from desktop settings");
         using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         var root = doc.RootElement;
         var access = root.GetProperty("access_token").GetString();
@@ -284,17 +285,41 @@ public sealed partial class SpotifyControl : IDisposable
                 reason = error is JsonValue ? error.GetValue<string>() : error["message"]?.GetValue<string>();
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { }
-        if (reason is not null)
-        {
-            // one line: a line or paragraph separator becomes a space, other control characters go
-            reason = new string(reason.Select(c => c is '\u2028' or '\u2029' ? ' ' : c).Where(c => !char.IsControl(c)).ToArray()).Trim();
-            if (reason.Length > 120) reason = reason[..(char.IsHighSurrogate(reason[119]) ? 119 : 120)] + "…"; // never half an emoji
-            if (reason.Length == 0) reason = null;
-        }
+        reason = OneLine(reason);
         var head = $"Spotify returned HTTP {status}" + (reason is null ? "" : $" ({reason})");
         return head + (status == 403
             ? "; in Development Mode the app's owner needs Spotify Premium, and the account you connect must be listed under User Management in the app's Developer Dashboard"
             : "; check account permissions and the active player");
+    }
+
+    /// <summary>
+    /// Why the token endpoint refused a sign-in or a refresh, from its OAuth answer
+    /// (<c>{"error":"invalid_grant","error_description":"Invalid authorization code"}</c>), so the log and the
+    /// callback page can say it (#1887). Never contains the code, the verifier or a token: only Spotify's own words.
+    /// </summary>
+    internal static string TokenRefusal(int status, string? body)
+    {
+        string? error = null, description = null;
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(body) && JsonNode.Parse(body) is JsonObject answer)
+            {
+                error = answer["error"] is JsonValue e && e.TryGetValue<string>(out var code) ? code : null;
+                description = answer["error_description"] is JsonValue d && d.TryGetValue<string>(out var text) ? text : null;
+            }
+        }
+        catch (JsonException) { }
+        var reason = OneLine(error is null ? description : description is null ? error : $"{error}: {description}");
+        return $"Spotify refused the sign-in with HTTP {status}" + (reason is null ? "" : $" ({reason})");
+    }
+
+    /// <summary>One line of at most 120 characters: a line or paragraph separator becomes a space, other control characters go.</summary>
+    private static string? OneLine(string? reason)
+    {
+        if (reason is null) return null;
+        reason = new string(reason.Select(c => c is '\u2028' or '\u2029' ? ' ' : c).Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (reason.Length > 120) reason = reason[..(char.IsHighSurrogate(reason[119]) ? 119 : 120)] + "…"; // never half an emoji
+        return reason.Length == 0 ? null : reason;
     }
 
     private static async Task<string?> ReadSafely(HttpResponseMessage response, CancellationToken ct)

@@ -754,7 +754,10 @@ W.stocks = {
     });
     const ro = new ResizeObserver(fitNameColumn);
     ro.observe(list);
-    return { update: load, destroy() { ro.disconnect(); measurer.remove(); } };
+    // a live Font change draws the same rows in another font without resizing the list: measure them again
+    const refit = () => fitNameColumn();
+    window.addEventListener('phonebox-fontstyle', refit);
+    return { update: load, destroy() { ro.disconnect(); measurer.remove(); window.removeEventListener('phonebox-fontstyle', refit); } };
   },
 };
 

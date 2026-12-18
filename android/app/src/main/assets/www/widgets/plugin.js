@@ -30,7 +30,7 @@ const GOTO_GAP = 3000;
 const GESTURE_GAP = 3000;    // a touch or a swipe a plugin reports counts at most this often, and only after the user touched the screen
 const HELLO_WAIT = 8000;
 const RETRY_MS = 30_000;
-const THEMES = ['default', 'amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'neumorphism', 'depth'];
+const THEMES = ['default', 'amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'neumorphism', 'depth', 'umber', 'slate'];
 
 // The same policy for the wrapper and the plugin's document (the plugin's inherits the wrapper's anyway). No 'unsafe-eval':
 // pushed text is never turned into code by eval. frame-ancestors does nothing in a meta CSP and is not relied on.

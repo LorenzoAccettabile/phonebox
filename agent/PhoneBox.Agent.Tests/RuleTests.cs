@@ -224,7 +224,291 @@ public class RuleTests
         }
     }
 
-    private static RuleEngine NewEngine(ConfigStore cfg, PushStore push) => new(cfg, push,
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DiscordRepeatsOrdinaryShortcutsButKeepsTogglesOn(bool toggle)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir.FullName, "config.json"));
+            var key = $"voice-{Guid.NewGuid():N}";
+            Assert.Null(cfg.Save(JsonSerializer.Serialize(new {
+                shortcuts = new[] { new { id = key, label = "Page", cmd = "builtin:macro", steps = new[] { "page:home" }, toggle } },
+                rules = new[] { new { id = "voice", when = "discord-joined", then = "shortcut", shortcut = key, whileActive = true } }
+            })));
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "data.json"));
+            using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+            using var engine = NewEngine(cfg, push, discord);
+            var seq = push.Seq;
+            void Poll(params DiscordMember[] members)
+            {
+                discord.PublishPoll(0, false, false, new(true, null, "me", false, false, "a", null, null, members, [], []));
+                engine.Evaluate();
+            }
+            var alice = new DiscordMember("1", "Alice", false, false, null);
+            Poll();
+            Poll(alice);
+            Poll(alice, alice with { Id = "2", Name = "Bob" });
+            Assert.Equal(toggle ? 1 : 2, push.Since(seq).Count(e => e.Kind == "goto"));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void DiscordHoldAllowsStateRiseAndLeavesReplacementShortcutAlone()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir.FullName, "config.json"));
+            string Settings(string page) => $$"""
+            { "shortcuts":[{ "id":"switch", "cmd":"builtin:macro", "steps":["page:{{page}}"], "toggle":true, "stateKey":"on" }],
+              "rules":[{ "id":"voice", "when":"any", "conditions":[{"when":"discord-joined"},{"when":"push","match":"busy"}],
+                         "then":"shortcut", "shortcut":"switch", "whileActive":true }] }
+            """;
+            Assert.Null(cfg.Save(Settings("home")));
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "data.json"));
+            using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+            using var engine = NewEngine(cfg, push, discord);
+            long now = 1000;
+            engine.Ticks = () => now;
+            var baseline = new DiscordSnapshot(true, null, "me", false, false, "a", null, null, [], [], []);
+            discord.PublishPoll(0, false, false, baseline);
+            engine.Evaluate();
+            int Pass()
+            {
+                var seq = push.Seq;
+                engine.Evaluate();
+                return push.Since(seq).Count(e => e.Kind == "goto");
+            }
+            push.Set("on", JsonSerializer.SerializeToElement(false), null);
+            push.Set("busy", JsonSerializer.SerializeToElement(true), null);
+            Assert.Equal(1, Pass());
+            push.Remove("busy");
+            Assert.Equal(0, Pass());
+            now += RuleEngine.ReleaseSec * 1000;
+            discord.PublishPoll(0, false, false, baseline with { Members = [new("1", "Alice", false, false, null)] });
+            Assert.Equal(1, Pass());
+            push.Set("busy", JsonSerializer.SerializeToElement(true), null);
+            Assert.Equal(1, Pass()); // independent rise while the Discord window remains open
+            push.Remove("busy");
+            Assert.Equal(0, Pass());
+            Assert.Null(cfg.Save(Settings("replacement")));
+            push.Set("on", JsonSerializer.SerializeToElement(true), null);
+            now += 30000;
+            Assert.Equal(0, Pass());
+            Assert.Empty(engine.Active());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DiscordTemporaryPushNeverPersistsOrRemovesAnotherWrite(bool restart)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir.FullName, "config.json"));
+            Assert.Null(cfg.Save("""
+            { "rules": [
+              { "id":"collision", "when":"discord-joined", "then":"push", "key":"keep", "pushValue":"{detail}", "whileActive":true },
+              { "id":"notice", "when":"discord-joined", "then":"notify", "text":"  " },
+              { "id":"voice", "when":"discord-joined", "then":"push", "key":"shared", "pushValue":"{detail}", "whileActive":true },
+              { "id":"other", "when":"discord-joined", "then":"push", "key":"other", "pushValue":"{detail}", "whileActive":true }
+            ] }
+            """));
+            var file = Path.Combine(dir.FullName, "data.json");
+            var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance;
+            using (var push = new PushStore(logger, file))
+            {
+                using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+                using var engine = NewEngine(cfg, push, discord);
+                long now = 1000;
+                engine.Ticks = () => now;
+                push.Set("keep", JsonSerializer.SerializeToElement("persistent"), null);
+                var before = push.Seq;
+                engine.Test(new RuleConfig { When = "discord-left", Then = "push", Key = "keep", WhileActive = true });
+                Assert.Equal(before, push.Seq);
+                var baseline = new DiscordSnapshot(true, null, "me", false, false, "a", null, null, [], [], []);
+                discord.PublishPoll(0, false, false, baseline);
+                engine.Evaluate();
+                var seq = push.Seq;
+                discord.PublishPoll(0, false, false, baseline with { Members = [new("1", "Alice", false, false, null)] });
+                engine.Evaluate();
+                var notice = Assert.Single(push.Since(seq).Where(e => e.Kind == "notify"));
+                Assert.Equal("Discord", notice.Data!.Value.GetProperty("text").GetString());
+                Assert.Equal("Alice", push.Get("shared")!.Data.GetString());
+                Assert.Equal("Alice", push.Get("other")!.Data.GetString());
+                Assert.Equal("persistent", push.Get("keep")!.Data.GetString());
+                if (!restart)
+                {
+                    push.Set("shared", JsonSerializer.SerializeToElement("replacement"), null);
+                    now += 30000;
+                    engine.Evaluate();
+                    Assert.Equal("replacement", push.Get("shared")!.Data.GetString());
+                    Assert.Null(push.Get("other"));
+                }
+            }
+            Assert.DoesNotContain("Alice", File.ReadAllText(file));
+            using var reopened = new PushStore(logger, file);
+            Assert.Null(reopened.Get("other"));
+            Assert.Equal("persistent", reopened.Get("keep")!.Data.GetString());
+            if (restart) Assert.Null(reopened.Get("shared"));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData(0, 30, true)]
+    [InlineData(2, 2, true)]
+    [InlineData(5, 5, false)]
+    public void DiscordPageHoldSurvivesSaveAndRefreshesWithoutStacking(int hold, int seconds, bool undo)
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var cfg = new ConfigStore(Path.Combine(dir.FullName, "config.json"));
+            var json = JsonSerializer.Serialize(new { rules = new[] { new {
+                id = "voice", when = "discord-joined", then = "goto", page = "home", holdSec = hold, whileActive = undo
+            } } });
+            Assert.Null(cfg.Save(json));
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "push.json"));
+            using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+            using var engine = NewEngine(cfg, push, discord);
+            long now = 1000;
+            engine.Ticks = () => now;
+            void Poll(params DiscordMember[] members) =>
+                discord.PublishPoll(0, false, false, new(true, null, "me", false, false, "a", null, null, members, [], []));
+            var alice = new DiscordMember("1", "Alice", false, false, null);
+            Poll();
+            engine.Evaluate();
+            var seq = push.Seq;
+            Poll(alice);
+            Assert.Null(cfg.Save(json)); // event not yet read, cursor must survive
+            engine.Evaluate();
+            Assert.Equal(["voice"], engine.Active());
+            var go = Assert.Single(push.Since(seq).Where(e => e.Kind == "goto"));
+            Assert.Equal("", go.Data!.Value.GetProperty("detail").GetString());
+            Assert.Equal(undo, go.Data!.Value.GetProperty("hold").GetBoolean());
+            now += 1000;
+            Poll(alice, alice with { Id = "2", Name = "Bob" });
+            engine.Evaluate();
+            now += seconds * 1000 - 1;
+            engine.Evaluate();
+            Assert.Equal(["voice"], engine.Active());
+            Assert.DoesNotContain(push.Since(seq), e => e.Kind == "back");
+            now++;
+            engine.Evaluate();
+            engine.Evaluate();
+            Assert.Empty(engine.Active());
+            Assert.Equal(undo ? 1 : 0, push.Since(seq).Count(e => e.Kind == "back"));
+            Assert.Equal(2, push.Since(seq).Count(e => e.Kind == "goto"));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void DiscordRulesConsumeEachPollOncePerRule()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "config.json");
+            File.WriteAllText(path, """
+            { "rules": [
+              { "id":"separator", "when":"discord-joined", "match":" | ", "then":"notify", "text":"unexpected" },
+              { "id":"join", "when":"discord-joined", "then":"notify", "text":"join {detail}" },
+              { "id":"filtered", "when":"all", "conditions":[
+                { "when":"always" }, { "when":"any", "conditions":[
+                  { "when":"discord-joined", "match":"Bob|ALI" }, { "when":"discord-left", "match":"Bob" }
+                ] }
+              ], "then":"notify", "text":"filtered", "cooldownMin":1 },
+              { "id":"leave", "when":"discord-left", "match":"1", "then":"notify", "text":"left {detail}" }
+            ] }
+            """);
+            var cfg = new ConfigStore(path);
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "push.json"));
+            using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+            using var engine = NewEngine(cfg, push, discord);
+            var alice = new DiscordMember("1", "Alice", false, false, null);
+            var eve = new DiscordMember("2", "Eve", false, false, null);
+            string?[] Poll(string? channel, params DiscordMember[] members)
+            {
+                var seq = push.Seq;
+                discord.PublishPoll(0, false, false, new(channel != null, null, "me", false, false, channel, null, null, members, [], []));
+                engine.Evaluate();
+                return push.Since(seq).Where(e => e.Kind == "notify").Select(e => e.Data!.Value.GetProperty("text").GetString()).ToArray();
+            }
+            engine.Evaluate();
+            Assert.Empty(Poll("a", eve));
+            Assert.Equal(["join Alice", "filtered"], Poll("a", eve, alice));
+            Assert.Empty(Poll("a", alice with { Muted = true }, eve));
+            Assert.Equal(["left Alice"], Poll("a", eve));
+            Assert.Equal(["join Alice"], Poll("a", alice)); // filtered rule still cooling down
+            Assert.Equal(["join Eve"], Poll("a", alice, eve));
+            Assert.Empty(Poll("b"));
+            Assert.Empty(Poll(null));
+            Assert.Empty(Poll("b", alice));
+            Assert.Equal(["join User1"], Poll("b", alice, eve with { Name = "User1" }));
+            Assert.Empty(Poll("b", alice)); // numeric ID 1 must not match User1 leaving
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void DiscordJoinAndSimultaneousStateRiseFireOnce()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "config.json");
+            File.WriteAllText(path, """
+            { "rules": [{ "id":"mixed", "when":"any", "conditions":[
+              { "when":"discord-joined" }, { "when":"push", "match":"busy" }
+            ], "then":"notify", "text":"mixed" }] }
+            """);
+            var cfg = new ConfigStore(path);
+            using var push = new PushStore(Microsoft.Extensions.Logging.Abstractions.NullLogger<PushStore>.Instance, Path.Combine(dir.FullName, "push.json"));
+            using var discord = new DiscordMonitor(cfg, Microsoft.Extensions.Logging.Abstractions.NullLogger<DiscordMonitor>.Instance);
+            using var engine = NewEngine(cfg, push, discord);
+            long now = 1000;
+            engine.Ticks = () => now;
+            void Poll(params DiscordMember[] members) =>
+                discord.PublishPoll(0, false, false, new(true, null, "me", false, false, "a", null, null, members, [], []));
+            int Fired()
+            {
+                var seq = push.Seq;
+                engine.Evaluate();
+                return push.Since(seq).Count(e => e.Kind == "notify");
+            }
+            Poll();
+            Assert.Equal(0, Fired());
+            var alice = new DiscordMember("1", "Alice", false, false, null);
+            Poll(alice);
+            push.Set("busy", JsonSerializer.SerializeToElement(true), 60);
+            Assert.Equal(1, Fired());
+            Assert.Equal(0, Fired());
+            Poll(alice, alice with { Id = "2", Name = "Sam" });
+            Assert.Equal(1, Fired());
+            Assert.Equal(0, Fired());
+            push.Remove("busy");
+            Assert.Equal(0, Fired());
+            now += RuleEngine.ReleaseSec * 1000;
+            // A new join exactly when the state releases must not swallow the next state rise.
+            Poll(alice, alice with { Id = "3", Name = "Bob" });
+            Assert.Equal(1, Fired());
+            now += 1000;
+            push.Set("busy", JsonSerializer.SerializeToElement(true), 60);
+            Assert.Equal(1, Fired());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    private static RuleEngine NewEngine(ConfigStore cfg, PushStore push, DiscordMonitor? discord = null) => new(cfg, push,
         new SessionMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<SessionMonitor>.Instance),
         new MediaMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<MediaMonitor>.Instance),
         new SystemMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<SystemMonitor>.Instance),
@@ -235,7 +519,7 @@ public class RuleTests
         new GitHubMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubMonitor>.Instance),
         new BatteryMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<BatteryMonitor>.Instance),
         new PingMonitor(), new AudioControl(),
-        Microsoft.Extensions.Logging.Abstractions.NullLogger<RuleEngine>.Instance);
+        Microsoft.Extensions.Logging.Abstractions.NullLogger<RuleEngine>.Instance, discord: discord);
 
     [Theory]
     [InlineData("08:30-typo", 8, 30, false)]

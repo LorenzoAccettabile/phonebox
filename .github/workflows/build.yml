@@ -231,6 +231,14 @@ jobs:
           $version = ([regex]'<Version>([^<]+)</Version>').Match((Get-Content -Raw agent/PhoneBox.Agent/PhoneBox.Agent.csproj)).Groups[1].Value
           ./tools/make-windows-installer.ps1 -Exe out/PhoneBoxAgent.exe -Version $version -OutDir "$env:RUNNER_TEMP/installer"
           ./tools/test-windows-installer.ps1 -Setup "$env:RUNNER_TEMP/installer/PhoneBox-$version-win-x64-setup.exe" -Version $version
+      # the .deb and .rpm the release ships (release.yml): built with the pinned nfpm, checked file by file against out/,
+      # and the .deb installed, run and removed
+      - name: Build and test the Linux packages
+        if: matrix.rid == 'linux-x64'
+        run: |
+          version="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' agent/PhoneBox.Agent/PhoneBox.Agent.csproj | head -n1)"
+          tools/make-linux-packages.sh out "$version" linux-x64 "$RUNNER_TEMP/packages"
+          python3 tools/test-linux-packages.py out "$RUNNER_TEMP/packages/PhoneBox-$version-linux-x64.deb" "$RUNNER_TEMP/packages/PhoneBox-$version-linux-x86_64.rpm" --version "$version" --install
       - name: Smoke test the single-file agent (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

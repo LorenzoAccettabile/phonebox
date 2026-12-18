@@ -9,6 +9,26 @@ using Xunit;
 /// </summary>
 public sealed class RuleConditionTests : IDisposable
 {
+    [Theory]
+    [InlineData("discord-left")]
+    [InlineData("discord-joined")]
+    public void DiscordEventsAllowHoldButNotSustain(string trigger)
+    {
+        var r = new RuleConfig { When = "any", Conditions = [new() { When = trigger }], Then = "notify" };
+        Assert.Null(ConfigStore.RuleProblem(r));
+        r.Not = true;
+        Assert.NotNull(ConfigStore.RuleProblem(r));
+        r.Not = false;
+        r.ForSec = 1;
+        Assert.NotNull(ConfigStore.RuleProblem(r));
+        r.ForSec = 0;
+        r.HoldSec = 1;
+        Assert.Null(ConfigStore.RuleProblem(r));
+        r.HoldSec = 0;
+        r.Then = "night";
+        Assert.NotNull(ConfigStore.RuleProblem(r));
+    }
+
     private readonly string _dir = Path.Combine(Path.GetTempPath(), $"phonebox-rule-cond-{Guid.NewGuid():N}");
     private readonly PushStore _push;
     private long _now = 1_000_000;

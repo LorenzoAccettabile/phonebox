@@ -140,6 +140,24 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
           Compress-Archive -Path out/* -DestinationPath "dist/PhoneBoxAgent-${{ needs.version.outputs.version }}-${{ matrix.rid }}.zip"
+      # The same files as the zip, which the agent keeps updating from. Compress-Archive stores no Unix permissions, so a
+      # zip unpacked by hand gives an agent that cannot be started without chmod +x; tar keeps the run bit (#1936).
+      - name: Tarball
+        if: startsWith(matrix.rid, 'linux-')
+        run: |
+          tgz="dist/PhoneBoxAgent-${{ needs.version.outputs.version }}-${{ matrix.rid }}.tar.gz"
+          tar -C out --owner=0 --group=0 --numeric-owner -czf "$tgz" .
+          tar -tvzf "$tgz" | grep -E '^-rwx.* \./PhoneBoxAgent$' >/dev/null || { echo "::error::PhoneBoxAgent lost its run bit in $tgz"; exit 1; }
+      # The .deb and .rpm around the same smoke-tested out/ folder (#1935), made by nfpm pinned to one release and checked
+      # against its published SHA-256 first (tools/make-linux-packages.sh). Both must hold every file of out/ byte for byte;
+      # the .deb is then installed on this runner, its agent started and the package removed again.
+      - name: Build and test the Linux packages
+        if: startsWith(matrix.rid, 'linux-')
+        run: |
+          v='${{ needs.version.outputs.version }}'
+          case '${{ matrix.rid }}' in linux-x64) rpm_arch=x86_64 ;; *) rpm_arch=aarch64 ;; esac
+          tools/make-linux-packages.sh out "$v" '${{ matrix.rid }}' dist
+          python3 tools/test-linux-packages.py out "dist/PhoneBox-$v-${{ matrix.rid }}.deb" "dist/PhoneBox-$v-linux-$rpm_arch.rpm" --version "$v" --install
       # The per-user installer (packaging/windows/PhoneBox.iss) around the same signed PhoneBoxAgent.exe as the zip. It is
       # installed, started, upgraded over and uninstalled on this runner before it is released. Its own file is not
       # Authenticode-signed (SignPath signs PhoneBoxAgent.exe), so SmartScreen may warn on a downloaded copy.
@@ -197,6 +215,9 @@ jobs:
           subject-path: |
             dist/*.apk
             dist/*.zip
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
             dist/*.dmg
             dist/*.exe
       - name: Save the provenance bundle
@@ -206,9 +227,18 @@ jobs:
       - name: Checksums
         working-directory: dist
         run: |
-          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 11
+          test "$(find . -maxdepth 1 -type f | wc -l)" -eq 17
           test "$(find . -maxdepth 1 -type f -name '*.zip' | wc -l)" -eq 6
           test -f "PhoneBoxAgent-${{ needs.version.outputs.version }}-win-arm64.zip"
+          test "$(find . -maxdepth 1 -type f -name '*.tar.gz' | wc -l)" -eq 2
+          test -f "PhoneBoxAgent-${{ needs.version.outputs.version }}-linux-x64.tar.gz"
+          test -f "PhoneBoxAgent-${{ needs.version.outputs.version }}-linux-arm64.tar.gz"
+          test "$(find . -maxdepth 1 -type f -name '*.deb' | wc -l)" -eq 2
+          test -f "PhoneBox-${{ needs.version.outputs.version }}-linux-x64.deb"
+          test -f "PhoneBox-${{ needs.version.outputs.version }}-linux-arm64.deb"
+          test "$(find . -maxdepth 1 -type f -name '*.rpm' | wc -l)" -eq 2
+          test -f "PhoneBox-${{ needs.version.outputs.version }}-linux-x86_64.rpm"
+          test -f "PhoneBox-${{ needs.version.outputs.version }}-linux-aarch64.rpm"
           test "$(find . -maxdepth 1 -type f -name '*.dmg' | wc -l)" -eq 2
           test "$(find . -maxdepth 1 -type f -name '*-setup.exe' | wc -l)" -eq 1
           test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" -eq 1

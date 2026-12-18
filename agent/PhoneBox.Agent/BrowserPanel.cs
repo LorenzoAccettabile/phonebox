@@ -41,13 +41,15 @@ public static class BrowserPanel
     /// What a paired browser may reach: the phone's Wi-Fi list (<see cref="Lan.AllowedOverLan"/>) without the paths that
     /// only the phone app uses or that a browser tab must not have:
     /// <list type="bullet">
-    /// <item>the webhook API (push, notify, goto, refresh, Copilot bridge): other machines' key, not a panel's;</item>
+    /// <item>the webhook API (push, notify, goto, refresh, Copilot bridge): other machines' key, not a panel's. Reading
+    /// the pushed values is the exception (see <see cref="IsPushRead"/>): the panel's own widgets show them;</item>
     /// <item>the phone bridge (<c>/api/bridge/*</c>) and <c>/api/clipboard</c>: this computer's clipboard;</item>
     /// <item><c>/api/console</c> (a terminal on this computer), <c>/api/trackpad</c> (mouse and keyboard),
     /// <c>/api/dictate</c> (typing text into the front window) and <c>/api/conversation/process</c> (free text to Home
     /// Assistant);</item>
     /// <item><c>/api/controls/listen</c> (the computer's sound; the phone app plays it natively, and an open capture is not
     /// cut when a browser is revoked);</item>
+    /// <item><c>/api/widget/{page}/{widget}/place</c> (resizing a card is the phone panel's edit mode, not a browser tab's);</item>
     /// <item><c>/api/pair/claim</c> (the phone's pairing), <c>/api/app/apk</c> (the phone app's update),
     /// <c>/api/wake/macs</c> (the adapters' MAC addresses) and <c>/api/phone/battery</c> (a phone's own report).</item>
     /// </list>
@@ -55,15 +57,35 @@ public static class BrowserPanel
     /// state and the live stream, the phone-safe config view, quotas, widgets' data and pictures.
     /// Plus <see cref="SessionPath"/>, which only says whether the cookie is valid.
     /// </summary>
+    public static bool AllowedForBrowser(PathString path, string method) => IsPushRead(path, method) || AllowedForBrowser(path);
+
+    /// <summary>
+    /// A GET (or HEAD) of the pushed values, all of them or one by key: what the panel reads to draw a Push value or a Custom
+    /// HTML widget (<c>phonebox.on('push')</c>), the same values the phone gets. Pushing, replacing and deleting stay the
+    /// webhook's.
+    /// </summary>
+    internal static bool IsPushRead(PathString path, string method)
+    {
+        if (!HttpMethods.IsGet(method) && !HttpMethods.IsHead(method)) return false;
+        if (path == "/api/push") return true;
+        return path.StartsWithSegments("/api/push", out var rest) && rest.Value is { Length: > 1 } key && key.IndexOf('/', 1) < 0;
+    }
+
     public static bool AllowedForBrowser(PathString path)
     {
         if (path == SessionPath) return true;
-        if (!Lan.AllowedOverLan(path) || Lan.IsWebhook(path) || RequestGate.IsBridgePath(path)) return false;
+        if (!Lan.AllowedOverLan(path) || Lan.IsWebhook(path) || RequestGate.IsBridgePath(path) || IsPlaceEdit(path)) return false;
         return !(path.StartsWithSegments("/api/console") || path.StartsWithSegments("/api/trackpad")
             || path.StartsWithSegments("/api/clipboard") || path == "/api/dictate" || path == "/api/conversation/process"
             || path == "/api/controls/listen" || path == "/api/pair/claim" || path == "/api/app/apk"
             || path == "/api/wake/macs" || path.StartsWithSegments("/api/phone/battery"));
     }
+
+    /// <summary>The narrow write that resizes one card (<see cref="PlaceEdit"/>). Routing ignores a trailing slash,
+    /// so this does too.</summary>
+    public static bool IsPlaceEdit(PathString path) =>
+        path.StartsWithSegments("/api/widget")
+        && (path.Value ?? "").TrimEnd('/').EndsWith("/place", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>A file of the panel, for the browser panel and the local live preview.</summary>
     public static bool IsPanelPath(PathString path) => path.StartsWithSegments("/panel");
@@ -146,7 +168,7 @@ public static class BrowserPanel
         if (claim)
             return HttpMethods.IsPost(r.Method) ? (Verdict.Claim, 0, null) : (Verdict.Denied, StatusCodes.Status405MethodNotAllowed, null);
         if (sessions.Find(r.Cookie, nowMs) is not { } id) return (Verdict.Denied, StatusCodes.Status401Unauthorized, null);
-        return AllowedForBrowser(r.Path) ? (Verdict.Session, 0, id) : (Verdict.Denied, StatusCodes.Status403Forbidden, null);
+        return AllowedForBrowser(r.Path, r.Method) ? (Verdict.Session, 0, id) : (Verdict.Denied, StatusCodes.Status403Forbidden, null);
     }
 
     /// <summary>

@@ -36,7 +36,7 @@ public sealed class WakeShortcutTests
     [Fact]
     public void A_toggles_off_action_that_wakes_with_a_bad_mac_is_refused_and_says_it_is_the_off_action()
     {
-        var error = Save("""{ "label": "NAS power", "cmd": "builtin:mute", "toggle": true, "offCmd": "builtin:wake", "offArgs": "not-a-mac" }""");
+        var error = Save("""{ "label": "NAS power", "cmd": "builtin:lock", "toggle": true, "offCmd": "builtin:wake", "offArgs": "not-a-mac" }""");
         Assert.NotNull(error);
         Assert.Contains("NAS power", error);
         Assert.Contains("off action", error);
@@ -46,8 +46,8 @@ public sealed class WakeShortcutTests
     [Fact]
     public void A_toggles_off_action_with_a_valid_mac_or_another_command_is_saved()
     {
-        Assert.Null(Save("""{ "label": "NAS power", "cmd": "builtin:mute", "toggle": true, "offCmd": "builtin:wake", "offArgs": "AA:BB:CC:DD:EE:01" }"""));
-        Assert.Null(Save("""{ "label": "Lock", "cmd": "builtin:mute", "toggle": true, "offCmd": "builtin:lock" }"""));
+        Assert.Null(Save("""{ "label": "NAS power", "cmd": "builtin:lock", "toggle": true, "offCmd": "builtin:wake", "offArgs": "AA:BB:CC:DD:EE:01" }"""));
+        Assert.Null(Save("""{ "label": "Lock", "cmd": "builtin:lock", "toggle": true, "offCmd": "builtin:lock" }"""));
     }
 
     [Theory]

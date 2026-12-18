@@ -2,21 +2,21 @@ const { test, expect } = require('@playwright/test');
 
 // A waiting update shows in the settings page's header, seen from every section: the Updates card is far down
 // General, so an update used to go unnoticed. The button runs the same update as the card's "Update now".
-async function open(page, status, installed = true) {
+async function open(page, status, installed = true, managedBy = null) {
   await page.goto('/settings/#shortcuts');
   await expect(page.locator('#save')).toBeVisible();
-  await page.evaluate(([st, installed]) => {
+  await page.evaluate(([st, installed, managedBy]) => {
     const original = window.fetch;
     window.applied = 0;
     window.updateStatus = st;
     window.fetch = (url, options) => {
       const path = String(url);
-      if (path === '/api/update') return Promise.resolve(Response.json({ status: window.updateStatus, auto: true, installed }));
+      if (path === '/api/update') return Promise.resolve(Response.json({ status: window.updateStatus, auto: true, installed, managedBy }));
       if (path === '/api/update/apply') { window.applied++; return Promise.resolve(Response.json({ ok: true })); }
       return original(url, options);
     };
     return loadInfo();
-  }, [status, installed]);
+  }, [status, installed, managedBy]);
   return page.locator('#updTop');
 }
 const status = (over) => ({ agentVersion: '0.9.22', appVersion: '0.9.22', latest: '0.9.23', agentUpdate: false, appUpdate: false,
@@ -64,6 +64,34 @@ test('a copy outside the installed folder gets no update button for itself, only
   await page.evaluate(() => { window.updateStatus = { ...window.updateStatus, appUpdate: true }; return loadInfo(); });
   await expect(top).toBeVisible();
   await expect(top).not.toHaveAttribute('title', /Agent:/);
+});
+
+test('a packaged agent leaves its update to the package manager and says so where the button would be', async ({ page }) => {
+  // #1934: a .deb, .rpm or AUR install never replaces its own files, wherever it runs from
+  const top = await open(page, status({ agentUpdate: true }), false, 'apt');
+  await expect(top).toBeHidden();
+  await page.goto('/settings/#general'); // the Updates card; same document
+  await expect(page.locator('#updApply')).toBeHidden();
+  await expect(page.locator('#updManaged')).toBeVisible();
+  await expect(page.locator('#updManaged')).toHaveText('PhoneBox 0.9.23 is out. Update it with your package manager.');
+  await expect(page.locator('#updInfo')).toContainText('0.9.22 → 0.9.23');
+  await expect(page.locator('#updInfo')).not.toContainText('not the installed copy');
+});
+
+test('a packaged agent still updates the phone app itself', async ({ page }) => {
+  const top = await open(page, status({ agentUpdate: true, appUpdate: true }), false, 'unknown');
+  await expect(top).toBeVisible();
+  await expect(top).not.toHaveAttribute('title', /Agent:/);
+  await page.goto('/settings/#general');
+  await expect(page.locator('#updApply')).toBeVisible();
+  await expect(page.locator('#updManaged')).toBeVisible();
+});
+
+test('a packaged agent that is up to date shows no package manager note', async ({ page }) => {
+  await open(page, status({ latest: '0.9.22' }), false, 'pacman');
+  await page.goto('/settings/#general');
+  await expect(page.locator('#updManaged')).toBeHidden();
+  await expect(page.locator('#updInfo')).not.toContainText('not the installed copy');
 });
 
 test('an update that could not install says why, on whichever section the button was pressed', async ({ page }) => {

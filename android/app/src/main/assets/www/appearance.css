@@ -8,6 +8,10 @@ html[data-custom-font] .w.has-custom-font,
 html[data-custom-font] .w.has-custom-font :is(button, input, textarea, select, .cmd-o, .cmd-o.big, .qt-mark) {
   font-family: var(--widget-font) !important;
 }
+/* The widget's font for the rules that set a font on an inner element (a theme's labels and figures): inherited, so
+   the widget's own font wins there too. A custom font counts only once it has loaded, as above. */
+.w.has-widget-font { --w-font: var(--widget-font); }
+html[data-custom-font] .w.has-custom-font { --w-font: var(--widget-font); }
 .w.has-widget-font-scale {
   font-size: calc(1rem * var(--widget-font-scale, 1));
 }

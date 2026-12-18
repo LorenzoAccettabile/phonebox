@@ -13,7 +13,7 @@ public sealed record LyricsResult(string Status, string? Title = null, string? A
 /// <summary>
 /// Lyrics from LRCLIB (https://lrclib.net), a free and open lyrics database that needs no account or key. The agent asks
 /// it, not the phone, and only for a Synced lyrics widget on an enabled page whose "Look up lyrics on LRCLIB" is turned on
-/// (off by default, per widget); it
+/// (off by default, per widget) or a media widget with its "Look up lyrics on LRCLIB" option on; it
 /// sends the title, artist, album and length of the track playing now, nothing else. Answers are kept in memory only
 /// (a found track for 6 hours, a miss for 30 minutes, at most <see cref="CacheSize"/> songs), so a song is looked up
 /// once however often the phones ask. After a failure no request goes to LRCLIB for a while, longer after each failure
@@ -58,10 +58,11 @@ public sealed partial class LyricsService : IDisposable
     /// <summary>
     /// The lookup is per widget and off by default: <paramref name="widget"/> ("pageId/widgetId", or "pageId/stackId:cardId"
     /// for a Smart Stack card) must be a Synced lyrics widget on an enabled page this phone shows, with "Look up lyrics on
-    /// LRCLIB" explicitly turned on. Another widget's option does not count.
+    /// LRCLIB" explicitly turned on, or a media widget with its "Look up lyrics on LRCLIB" option on. Another widget's option does not count.
     /// </summary>
     public bool Wanted(string? deviceId, string? widget) =>
-        PanelWidgets.Find(_config.Get(), deviceId, widget, "lyrics")?.Bool("lookup") == true;
+        PanelWidgets.Find(_config.Get(), deviceId, widget, "lyrics")?.Bool("lookup") == true
+        || PanelWidgets.Find(_config.Get(), deviceId, widget, "media")?.Bool("lyrics") == true;
 
     /// <summary>The lyrics of the track playing now (or paused), as the asking widget shows them.</summary>
     public async Task<LyricsResult> ForAsync(MediaSnapshot? media, string? deviceId, string? widget, CancellationToken ct)
@@ -231,7 +232,7 @@ public sealed partial class LyricsService : IDisposable
             // a failure of another lookup may have started a back-off meanwhile: no further request during it
             if (PausedFor() is > 0 and var left) throw new LrclibPausedException(left);
             // no widget wants lyrics any more (its option was turned off while the exact lookup ran): no further request
-            if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "lyrics" && w.Bool("lookup") == true))
+            if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "lyrics" && w.Bool("lookup") == true) || (w.Type == "media" && w.Bool("lyrics") == true)))
                 return new LyricsResult("off");
             var search = $"/api/search?track_name={Uri.EscapeDataString(queryTitle)}"
                 + (queryArtist.Length > 0 ? $"&artist_name={Uri.EscapeDataString(queryArtist)}" : "");
@@ -310,7 +311,8 @@ public sealed partial class LyricsService : IDisposable
 
     /// <summary>
     /// Of LRCLIB's search results: the same title and artist first (the search matches keywords, so "Home" also finds
-    /// "Coming Home"), then timed lyrics before plain ones, then the length closest to the track's.
+    /// "Coming Home"), then timed lyrics before plain ones, then the length closest to the track's. A video is the song
+    /// plus its intro and credits, so when nothing is within five seconds the closest within twenty is taken instead.
     /// </summary>
     internal static LyricsResult? Best(JsonElement results, int seconds, string title = "", string artist = "")
     {
@@ -320,15 +322,20 @@ public sealed partial class LyricsService : IDisposable
         int Same(JsonElement e) =>
             (title.Length > 0 && string.Equals(Field(e, "trackName"), title, StringComparison.OrdinalIgnoreCase) ? 2 : 0)
             + (artist.Length > 0 && string.Equals(Field(e, "artistName"), artist, StringComparison.OrdinalIgnoreCase) ? 1 : 0);
-        return results.EnumerateArray()
+        var seen = results.EnumerateArray()
             .Where(e => e.ValueKind == JsonValueKind.Object)
             .Select(e => (Entry: e, Result: FromEntry(e), Off: e.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number ? Math.Abs(d.GetDouble() - seconds) : 999))
-            .Where(x => x.Result is not null && (seconds <= 0 || x.Off <= 5))
+            .Where(x => x.Result is not null)
+            .ToList();
+        // further away than twenty seconds is a different cut, whose line timings would not fit this video anyway
+        LyricsResult? Pick(double window) => seen
+            .Where(x => seconds <= 0 || x.Off <= window)
             .OrderByDescending(x => Same(x.Entry))
             .ThenByDescending(x => x.Result!.Synced is not null)
             .ThenBy(x => seconds > 0 ? x.Off : 0)
             .Select(x => x.Result)
             .FirstOrDefault();
+        return Pick(5) ?? Pick(20);
     }
 
     /// <summary>One LRCLIB record, or null when it holds no lyrics at all.</summary>
@@ -350,6 +357,10 @@ public sealed partial class LyricsService : IDisposable
     /// </summary>
     internal static (string Title, string Artist) CleanQuery(string title, string? artist)
     {
+        // an upload puts the show, the album or the channel after a bar: "Song | Live at Lab Radar | Zlab". Only a bar
+        // with something in front of it counts (not just spaces), so a title that starts with one is left alone rather than emptied.
+        var bar = title.IndexOfAny(['|', '｜']);
+        if (bar > 0 && title[..bar].Trim().Length > 0) title = title[..bar];
         var t = Extras().Replace(title, "").Trim();
         var a = (artist ?? "").Trim();
         if (a.EndsWith(" - Topic", StringComparison.OrdinalIgnoreCase)) a = a[..^8].Trim();
@@ -372,7 +383,7 @@ public sealed partial class LyricsService : IDisposable
         return (Spaces().Replace(t, " ").Trim(), Spaces().Replace(a, " ").Trim());
     }
 
-    [GeneratedRegex(@"\s*[\(\[](?:official|lyric|lyrics|audio|video|hd|hq|4k|visualizer|visualiser|music video|clip officiel|videoclip|mv)[^\)\]]*[\)\]]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\s*[\(\[](?:official|lyric|lyrics|audio|video|hd|hq|4k|visualizer|visualiser|music video|clip officiel|videoclip|mv|ft\.|feat\.|featuring)[^\)\]]*[\)\]]", RegexOptions.IgnoreCase)]
     private static partial Regex Extras();
 
     /// <summary>A trailing bracketed group in either width: "(…)", "[…]", "（…）", "【…】".</summary>

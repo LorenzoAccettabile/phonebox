@@ -133,6 +133,30 @@ b47da3d09583268d7bacef2d4375555313bf455af8a3ab16fd4d7ee95082826e  PhoneBoxAgent-
             UpdateService.AssetName("https://github.com/ersinkoc/phonebox/releases/download/v0.9.9/PhoneBoxAgent-0.9.9-win-x64.zip"));
     }
 
+    [Theory]
+    [InlineData("linux-x64")]
+    [InlineData("linux-arm64")]
+    public void TheLinuxTarballIsNotTakenForTheZipTheAgentUpdatesFrom(string rid)
+    {
+        // releases carry a .tar.gz next to each Linux zip (#1936), listed before it here; the updater unpacks only zips
+        using var doc = JsonDocument.Parse($$"""
+            { "tag_name": "v1.0.0", "html_url": "https://example.invalid", "assets": [
+              { "name": "PhoneBoxAgent-1.0.0-{{rid}}.tar.gz", "browser_download_url": "https://example.invalid/PhoneBoxAgent-1.0.0-{{rid}}.tar.gz" },
+              { "name": "PhoneBoxAgent-1.0.0-{{rid}}.zip", "browser_download_url": "https://example.invalid/PhoneBoxAgent-1.0.0-{{rid}}.zip" } ] }
+            """);
+        Assert.Equal($"PhoneBoxAgent-1.0.0-{rid}.zip", UpdateService.AssetName(UpdateService.SelectAssets(doc.RootElement, rid).AgentZip!));
+    }
+
+    [Fact]
+    public void AReleaseWithOnlyATarballHasNoAgentUpdate()
+    {
+        using var doc = JsonDocument.Parse("""
+            { "tag_name": "v1.0.0", "html_url": "https://example.invalid", "assets": [
+              { "name": "PhoneBoxAgent-1.0.0-linux-x64.tar.gz", "browser_download_url": "https://example.invalid/PhoneBoxAgent-1.0.0-linux-x64.tar.gz" } ] }
+            """);
+        Assert.Null(UpdateService.SelectAssets(doc.RootElement, "linux-x64").AgentZip);
+    }
+
     [Fact]
     public void AReleaseWithoutAChecksumFileHasNoSums()
     {

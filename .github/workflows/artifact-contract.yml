@@ -20,7 +20,7 @@ jobs:
           mkdir -p probe/pages
           tar --dereference --hard-dereference --directory _site -cf probe/pages/artifact.tar .
           python3 - <<'PY'
-          import hashlib, json, pathlib, zipfile
+          import hashlib, io, json, pathlib, tarfile, zipfile
           root = pathlib.Path('probe')
           for directory in ('apk', 'agents', 'intermediate', 'expected'):
               (root / directory).mkdir()
@@ -29,6 +29,15 @@ jobs:
           for rid in ('win-x64', 'win-arm64', 'linux-x64', 'linux-arm64', 'osx-x64', 'osx-arm64'):
               with zipfile.ZipFile(root / f'agents/probe-{rid}.zip', 'w') as archive:
                   archive.writestr('payload.txt', rid)
+          # the Linux tarballs carry the run bit the zips cannot (#1936): it must survive the transfer
+          for rid in ('linux-x64', 'linux-arm64'):
+              with tarfile.open(root / f'agents/probe-{rid}.tar.gz', 'w:gz') as archive:
+                  payload = tarfile.TarInfo('./payload')
+                  payload.size, payload.mode = len(rid), 0o755
+                  archive.addfile(payload, io.BytesIO(rid.encode()))
+          # the .deb and .rpm (#1935), under their release names' extensions; plain bytes, never installed
+          for name in ('probe-linux-x64.deb', 'probe-linux-arm64.deb', 'probe-linux-x86_64.rpm', 'probe-linux-aarch64.rpm'):
+              (root / f'agents/{name}').write_bytes(f'PhoneBox package transfer fixture {name}\n'.encode())
           (root / 'intermediate/app-debug.apk').write_bytes(b'Must not enter the release directory')
           (root / 'intermediate/config.default.json').write_text('{}')
           files = [*root.glob('apk/*'), *root.glob('agents/*'), root / 'pages/artifact.tar']
@@ -91,16 +100,21 @@ jobs:
           expected = json.loads((root / 'expected/hashes.json').read_text())
           files = list((root / 'release').iterdir())
           assert {p.name for p in files} == set(expected) - {'artifact.tar'}, files
-          assert len(files) == 7
+          assert len(files) == 13
           for path in [*files, root / 'pages/artifact.tar']:
               assert hashlib.sha256(path.read_bytes()).hexdigest() == expected[path.name], path
           for path in (root / 'release').glob('*.zip'):
               with zipfile.ZipFile(path) as archive:
                   assert archive.namelist() == ['payload.txt']
                   assert archive.read('payload.txt').decode() == path.stem.removeprefix('probe-')
+          for path in (root / 'release').glob('*.tar.gz'):
+              with tarfile.open(path) as archive:
+                  [payload] = archive.getmembers()
+                  assert payload.name == './payload' and payload.mode & 0o111 == 0o111, payload
+                  assert archive.extractfile(payload).read().decode() == path.name.removeprefix('probe-').removesuffix('.tar.gz')
           with tarfile.open(root / 'pages/artifact.tar') as archive:
               names = {m.name.removeprefix('./') for m in archive.getmembers()}
               assert {'index.html', 'panel/index.html', 'panel/widgets/stack.js'} <= names
               assert not any(m.issym() or m.islnk() for m in archive.getmembers())
-          print('PASS: 6 release files, intermediate exclusion, byte-for-byte transfer and Pages archive')
+          print('PASS: 8 agent archives, 4 Linux packages and the APK, intermediate exclusion, byte-for-byte transfer, tarball run bit and Pages archive')
           PY

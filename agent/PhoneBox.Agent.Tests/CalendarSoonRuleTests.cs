@@ -86,12 +86,19 @@ public sealed class CalendarSoonRuleTests
         public readonly RuleEngine Rules;
         public readonly long Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        public Engine(int forSec = 0)
+        public Engine(int forSec = 0, bool toggle = false)
         {
             Directory.CreateDirectory(_dir);
             var path = Path.Combine(_dir, "config.json");
             File.WriteAllText(path, $$"""{ "rules": [ { "id": "soon", "name": "Soon", "when": "calendar-soon", "value": 60, "forSec": {{forSec}}, "then": "notify", "text": "{detail}" } ] }""");
             var cfg = new ConfigStore(path);
+            if (toggle)
+            {
+                Assert.Null(cfg.Save("""
+                { "shortcuts":[{ "id":"meeting", "cmd":"builtin:macro", "steps":["page:home"], "toggle":true, "stateKey":"on" }],
+                  "rules":[{ "id":"soon", "when":"calendar-soon", "value":60, "then":"shortcut", "shortcut":"meeting", "whileActive":true }] }
+                """));
+            }
             Push = new PushStore(NullLogger<PushStore>.Instance, Path.Combine(_dir, "push.json"));
             _calendar = new CalendarMonitor(cfg, NullLogger<CalendarMonitor>.Instance);
             Rules = new RuleEngine(cfg, Push, new SessionMonitor(NullLogger<SessionMonitor>.Instance), new MediaMonitor(NullLogger<MediaMonitor>.Instance),
@@ -116,6 +123,22 @@ public sealed class CalendarSoonRuleTests
         }
 
         public void Dispose() { Push.Dispose(); Directory.Delete(_dir, true); }
+    }
+
+    [Fact]
+    public void FreshCalendarSubjectChecksToggleStateAgain()
+    {
+        using var e = new Engine(toggle: true);
+        var seq = e.Push.Seq;
+        e.Feed(e.At("First", 5 * Minute));
+        e.Pass();
+        e.Feed(e.At("Second", 6 * Minute));
+        e.Pass();
+        Assert.Equal(2, e.Push.Since(seq).Count(x => x.Kind == "goto"));
+        e.Push.Set("on", System.Text.Json.JsonSerializer.SerializeToElement(true), null);
+        e.Feed(e.At("Third", 7 * Minute));
+        e.Pass();
+        Assert.Equal(2, e.Push.Since(seq).Count(x => x.Kind == "goto"));
     }
 
     [Fact]

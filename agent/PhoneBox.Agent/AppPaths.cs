@@ -78,14 +78,37 @@ public static class AppPaths
         ?? "0.0.0";
 
     /// <summary>Writes the default settings file on first run.</summary>
-    public static void EnsureConfig()
+    public static void EnsureConfig() => EnsureConfig(ConfigPath);
+
+    /// <summary>
+    /// Writes the default settings to <paramref name="configPath"/> if it does not exist. On Linux the default shortcut keys
+    /// whose program is not found are left out (see <see cref="LinuxDefaultShortcuts"/>); <paramref name="programExists"/>
+    /// defaults to a lookup on PATH.
+    /// </summary>
+    internal static void EnsureConfig(string configPath, Func<string, bool>? programExists = null)
     {
-        if (File.Exists(ConfigPath)) return;
-        Directory.CreateDirectory(ConfigDir);
+        if (File.Exists(configPath)) return;
+        Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
         var name = OperatingSystem.IsMacOS() ? "config.default.macos.json" : OperatingSystem.IsLinux() ? "config.default.linux.json" : "config.default.json";
         using var src = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
-        using var dst = CreatePrivate(ConfigPath);
-        src.CopyTo(dst);
+        if (!OperatingSystem.IsLinux())
+        {
+            using var dst = CreatePrivate(configPath);
+            src.CopyTo(dst);
+            return;
+        }
+        // look for the programs before the file exists, so an interrupted lookup leaves no empty settings file behind
+        var text = LinuxDefaultShortcuts.Filter(new StreamReader(src).ReadToEnd(),
+            programExists ?? (program => ShortcutValues.Program(program) is not null),
+            Environment.GetEnvironmentVariable("TERMINAL"));
+        // create-if-absent: another start (the installer saving a port, say) may have written the file during the lookup,
+        // and its settings win
+        FileStream file;
+        try { file = CreateNewPrivate(configPath); }
+        catch (IOException) when (File.Exists(configPath)) { return; }
+        using (file)
+        using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false)))
+            writer.Write(text);
     }
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;

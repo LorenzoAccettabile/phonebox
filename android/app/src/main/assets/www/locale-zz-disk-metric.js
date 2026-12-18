@@ -1,0 +1,28 @@
+// Disk usage metric (Metric tile, Gauge and Chart) and the Drive picker that any one-drive option uses.
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": {"catalog": {"Disk used": "Disk used", "Disk": "Disk", "Drive": "Drive"}, "strings": {"s.drive.system": "System drive"}},
+  "tr": {"catalog": {"Disk used": "Kullanılan disk", "Disk": "Disk", "Drive": "Sürücü"}, "strings": {"s.drive.system": "Sistem sürücüsü"}, "panel": {"Disk": "Disk", "No disk data": "Disk verisi yok"}},
+  "de": {"catalog": {"Disk used": "Datenträger belegt", "Disk": "Datenträger", "Drive": "Laufwerk"}, "strings": {"s.drive.system": "Systemlaufwerk"}, "panel": {"Disk": "Datenträger", "No disk data": "Keine Datenträgerdaten"}},
+  "fr": {"catalog": {"Disk used": "Disque utilisé", "Disk": "Disque", "Drive": "Lecteur"}, "strings": {"s.drive.system": "Lecteur système"}, "panel": {"Disk": "Disque", "No disk data": "Aucune donnée de disque"}},
+  "es": {"catalog": {"Disk used": "Disco usado", "Disk": "Disco", "Drive": "Unidad"}, "strings": {"s.drive.system": "Unidad del sistema"}, "panel": {"Disk": "Disco", "No disk data": "Sin datos del disco"}},
+  "it": {"catalog": {"Disk used": "Disco usato", "Disk": "Disco", "Drive": "Unità"}, "strings": {"s.drive.system": "Unità di sistema"}, "panel": {"Disk": "Disco", "No disk data": "Nessun dato del disco"}},
+  "pt": {"catalog": {"Disk used": "Disco usado", "Disk": "Disco", "Drive": "Unidade"}, "strings": {"s.drive.system": "Unidade do sistema"}, "panel": {"Disk": "Disco", "No disk data": "Sem dados do disco"}},
+  "pt-BR": {"catalog": {"Disk used": "Disco usado", "Disk": "Disco", "Drive": "Unidade"}, "strings": {"s.drive.system": "Unidade do sistema"}, "panel": {"Disk": "Disco", "No disk data": "Sem dados do disco"}},
+  "ro": {"catalog": {"Disk used": "Disc utilizat", "Disk": "Disc", "Drive": "Unitate"}, "strings": {"s.drive.system": "Unitatea de sistem"}, "panel": {"Disk": "Disc", "No disk data": "Nicio dată despre disc"}},
+  "nl": {"catalog": {"Disk used": "Schijf gebruikt", "Disk": "Schijf", "Drive": "Station"}, "strings": {"s.drive.system": "Systeemstation"}, "panel": {"Disk": "Schijf", "No disk data": "Geen schijfgegevens"}},
+  "pl": {"catalog": {"Disk used": "Użyty dysk", "Disk": "Dysk", "Drive": "Napęd"}, "strings": {"s.drive.system": "Dysk systemowy"}, "panel": {"Disk": "Dysk", "No disk data": "Brak danych dysku"}},
+  "ru": {"catalog": {"Disk used": "Занято на диске", "Disk": "Диск", "Drive": "Накопитель"}, "strings": {"s.drive.system": "Системный диск"}, "panel": {"Disk": "Диск", "No disk data": "Нет данных о диске"}},
+  "el": {"catalog": {"Disk used": "Χρήση δίσκου", "Disk": "Δίσκος", "Drive": "Μονάδα δίσκου"}, "strings": {"s.drive.system": "Μονάδα συστήματος"}, "panel": {"Disk": "Δίσκος", "No disk data": "Δεν υπάρχουν δεδομένα δίσκου"}},
+  "vi": {"catalog": {"Disk used": "Đĩa đã dùng", "Disk": "Đĩa", "Drive": "Ổ đĩa"}, "strings": {"s.drive.system": "Ổ đĩa hệ thống"}, "panel": {"Disk": "Đĩa", "No disk data": "Không có dữ liệu đĩa"}},
+  "zh": {"catalog": {"Disk used": "已用磁盘", "Disk": "磁盘", "Drive": "驱动器"}, "strings": {"s.drive.system": "系统驱动器"}, "panel": {"Disk": "磁盘", "No disk data": "无磁盘数据"}},
+  "ja": {"catalog": {"Disk used": "ディスク使用量", "Disk": "ディスク", "Drive": "ドライブ"}, "strings": {"s.drive.system": "システムドライブ"}, "panel": {"Disk": "ディスク", "No disk data": "ディスクのデータなし"}},
+  "ko": {"catalog": {"Disk used": "디스크 사용량", "Disk": "디스크", "Drive": "드라이브"}, "strings": {"s.drive.system": "시스템 드라이브"}, "panel": {"Disk": "디스크", "No disk data": "디스크 데이터 없음"}},
+  "id": {"catalog": {"Disk used": "Disk terpakai", "Disk": "Disk", "Drive": "Drive"}, "strings": {"s.drive.system": "Drive sistem"}, "panel": {"Disk": "Disk", "No disk data": "Tidak ada data disk"}},
+  "th": {"catalog": {"Disk used": "ดิสก์ที่ใช้", "Disk": "ดิสก์", "Drive": "ไดรฟ์"}, "strings": {"s.drive.system": "ไดรฟ์ระบบ"}, "panel": {"Disk": "ดิสก์", "No disk data": "ไม่มีข้อมูลดิสก์"}},
+  "uk": {"catalog": {"Disk used": "Зайнято на диску", "Disk": "Диск", "Drive": "Накопичувач"}, "strings": {"s.drive.system": "Системний диск"}, "panel": {"Disk": "Диск", "No disk data": "Немає даних про диск"}},
+  "hi": {"catalog": {"Disk used": "उपयोग की गई डिस्क", "Disk": "डिस्क", "Drive": "ड्राइव"}, "strings": {"s.drive.system": "सिस्टम ड्राइव"}, "panel": {"Disk": "डिस्क", "No disk data": "डिस्क का डेटा नहीं"}},
+  "cs": {"catalog": {"Disk used": "Využitý disk", "Disk": "Disk", "Drive": "Jednotka"}, "strings": {"s.drive.system": "Systémová jednotka"}, "panel": {"Disk": "Disk", "No disk data": "Žádná data o disku"}},
+  "ar": {"catalog": {"Disk used": "القرص المستخدم", "Disk": "القرص", "Drive": "محرك الأقراص"}, "strings": {"s.drive.system": "محرك النظام"}, "panel": {"Disk": "القرص", "No disk data": "لا توجد بيانات للقرص"}},
+  "zh-Hant": {"catalog": {"Disk used": "已用磁碟", "Disk": "磁碟", "Drive": "磁碟機"}, "strings": {"s.drive.system": "系統磁碟機"}, "panel": {"Disk": "磁碟", "No disk data": "無磁碟資料"}},
+  "fa": {"catalog": {"Disk used": "دیسک استفاده‌شده", "Disk": "دیسک", "Drive": "درایو"}, "strings": {"s.drive.system": "درایو سیستم"}, "panel": {"Disk": "دیسک", "No disk data": "داده‌ای از دیسک نیست"}}
+}));

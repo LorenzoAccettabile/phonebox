@@ -1,0 +1,75 @@
+# The .deb and .rpm of the Linux agent (#1935), built by tools/make-linux-packages.sh in release.yml from the same
+# smoke-tested out/ folder as the zip and the tarball. The script fills in the @…@ placeholders.
+name: phonebox
+version: "@VERSION@"
+arch: "@ARCH@"
+platform: linux
+release: "1"
+section: utils
+priority: optional
+maintainer: Ersin KOÇ <ersinkoc@gmail.com>
+vendor: PhoneBox
+homepage: https://github.com/ersinkoc/phonebox
+license: MIT
+description: |-
+  Desk panel for an Android phone: the PhoneBox agent
+  The agent feeds the PhoneBox Android app over USB or Wi-Fi with the computer's stats, media, shortcuts and
+  notifications. It runs as a systemd user service (systemctl --user enable --now phonebox) and its settings page
+  is at http://127.0.0.1:8765/.
+
+contents:
+  # the self-contained agent and the files next to it, as in the zip, with their own modes (the agent's run bit)
+  - src: "@OUT@/"
+    dst: /usr/lib/phonebox/
+    type: tree
+  - src: /usr/lib/phonebox/PhoneBoxAgent
+    dst: /usr/bin/phonebox-agent
+    type: symlink
+  # the marker (#1934): the package manager updates this agent, so it never replaces its own files
+  - src: "@MARKERS@/deb"
+    dst: /usr/lib/phonebox/packaged
+    packager: deb
+    file_info:
+      mode: 0644
+  - src: "@MARKERS@/rpm"
+    dst: /usr/lib/phonebox/packaged
+    packager: rpm
+    file_info:
+      mode: 0644
+  # a user unit, so each person turns it on for themselves: systemctl --user enable --now phonebox
+  - src: packaging/linux/phonebox.service
+    dst: /usr/lib/systemd/user/phonebox.service
+    file_info:
+      mode: 0644
+  # the launcher starts the agent, or opens the settings of the one already running
+  - src: packaging/linux/phonebox.desktop
+    dst: /usr/share/applications/phonebox.desktop
+    file_info:
+      mode: 0644
+  - src: android/app/src/main/assets/www/icon-512.png
+    dst: /usr/share/icons/hicolor/512x512/apps/phonebox.png
+    file_info:
+      mode: 0644
+
+# Besides adb, the agent needs only OpenSSL from the system (.NET loads it for HTTPS and the phone's TLS link; no ICU,
+# see InvariantGlobalization in the project); a desktop has it, a minimal system may not.
+overrides:
+  deb:
+    depends:
+      - adb
+      - libssl3t64 | libssl3 | libssl1.1
+    recommends:
+      - playerctl
+      - wireplumber
+      - xprintidle
+      - librsvg2-bin
+  rpm:
+    depends:
+      - android-tools
+      # the library itself, which Fedora (openssl-libs) and openSUSE (libopenssl3) both provide
+      - libssl.so.3()(64bit)
+    recommends:
+      - playerctl
+      - wireplumber
+      - xprintidle
+      - librsvg2-tools

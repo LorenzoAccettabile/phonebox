@@ -11,11 +11,21 @@ try { const t = localStorage.getItem('pb-color-scheme'); if (t === 'light' || t 
 </script>
 <style>
 :root {
-  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e3e6eb; --text: #14171c; --muted: #6b7280;
+  --bg: #f4f5f7; --panel: #ffffff; --panel-2: #f8f9fb; --line: #e3e6eb; --text: #14171c; --muted: #666d7a;
   --accent: #0f9d8a; --accent-ink: #ffffff; --danger: #dc2626; --ok: #16a34a; --warn: #d97706;
   --shadow: 0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.04);
+  /* one set of tokens for the page: spacing on a 4px base, type, radii, control height, focus ring, motion */
+  --shadow-pop: 0 8px 24px rgba(0,0,0,.25);
+  --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-body: 14px; --fs-lg: 16px; --fs-xl: 24px;
+  --lh-tight: 1.3; --lh-base: 1.45; --lh-loose: 1.55;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 14px; --r-pill: 99px;
+  --ctl-h: 36px; --ctl-h-sm: 32px;
+  --ring: var(--accent); --ring-w: 2px;
+  --dur-fast: .12s; --dur-base: .2s; --ease: cubic-bezier(.2, .7, .2, 1);
   color-scheme: light;
 }
+@media (prefers-reduced-motion: reduce) { :root { --dur-fast: .001ms; --dur-base: .001ms; } }
 /* No saved choice (data-theme unset) follows the system; "light" and "dark" override it. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { --bg: #0c0e12; --panel: #14171d; --panel-2: #1a1e25; --line: #262b34; --text: #e8ecf1; --muted: #8a94a3;
@@ -24,55 +34,57 @@ try { const t = localStorage.getItem('pb-color-scheme'); if (t === 'light' || t 
 :root[data-theme="dark"] { --bg: #0c0e12; --panel: #14171d; --panel-2: #1a1e25; --line: #262b34; --text: #e8ecf1; --muted: #8a94a3;
   --accent: #2dd4bf; --accent-ink: #062b26; --shadow: none; color-scheme: dark; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: var(--fs-body)/var(--lh-base) "Segoe UI", system-ui, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 header {
-  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px;
-  padding: 12px 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
+  position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-6); background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--line);
 }
 header img { width: 28px; height: 28px; }
-header h1 { font-size: 17px; margin: 0; font-weight: 650; }
-header .ver { color: var(--muted); font-size: 12px; }
-.pill { font-size: 12px; padding: 4px 10px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); display: inline-flex; gap: 6px; align-items: center; }
+header h1 { font-size: var(--fs-lg); margin: 0; font-weight: 650; }
+header .ver { color: var(--muted); font-size: var(--fs-sm); }
+/* the header is sticky at every width, so a jump (a nav link, Live preview, a scrollIntoView) lands its target below it */
+html { scroll-padding-top: var(--hdr-h, 61px); }
+.pill { font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill); background: var(--panel-2); border: 1px solid var(--line); display: inline-flex; gap: var(--sp-1); align-items: center; }
 .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pill.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
 .spacer { flex: 1; }
-.btn { border: 1px solid var(--line); background: var(--panel); padding: 7px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.btn { border: 1px solid var(--line); background: var(--panel); padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); cursor: pointer; white-space: nowrap; }
 .btn:hover { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .btn.primary:disabled { opacity: .45; cursor: default; }
 .btn.danger { color: var(--danger); }
-.btn.sm { padding: 4px 9px; font-size: 12.5px; border-radius: 7px; }
-.icon-btn { border: 1px solid var(--line); background: var(--panel); width: 30px; height: 30px; border-radius: 8px; cursor: pointer; display: grid; place-items: center; }
+.btn.sm { padding: var(--sp-1) var(--sp-2); font-size: var(--fs-sm); border-radius: var(--r-md); }
+.icon-btn { border: 1px solid var(--line); background: var(--panel); width: var(--ctl-h-sm); height: var(--ctl-h-sm); border-radius: var(--r-md); cursor: pointer; display: grid; place-items: center; }
 .ico { width: 1em; height: 1em; vertical-align: -0.15em; flex: none; }
 .ico.m { margin-inline-end: 0.35em; }
 .icon-btn:disabled { opacity: .3; cursor: default; }
 
-.layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 24px; max-width: 1400px; margin: 0 auto; padding: 24px; }
+.layout { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: var(--sp-6); max-width: 1400px; margin: 0 auto; padding: var(--sp-6); }
 nav { position: sticky; top: 76px; align-self: start; display: flex; flex-direction: column; gap: 2px; }
-nav a { padding: 8px 12px; border-radius: 8px; color: var(--text); text-decoration: none; }
+nav a { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-md); color: var(--text); text-decoration: none; }
 nav a:hover { background: var(--panel-2); }
 nav a.on { background: var(--panel); box-shadow: var(--shadow); font-weight: 600; border: 1px solid var(--line); }
 section { display: none; }
 section.on { display: block; }
 h2 { font-size: 20px; margin: 0 0 4px; }
-.lead { color: var(--muted); margin: 0 0 18px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 16px 18px; margin-bottom: 14px; }
+.lead { color: var(--muted); margin: 0 0 var(--sp-4); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); padding: var(--sp-4) var(--sp-5); margin-bottom: var(--sp-3); }
 .card h3 { margin: 0 0 12px; font-size: 15px; }
-.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; min-width: 0; }
-.field label { font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.row { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.field { display: flex; flex-direction: column; gap: var(--sp-1); margin-bottom: var(--sp-3); min-width: 0; }
+.field label { font-size: var(--fs-sm); color: var(--muted); font-weight: 600; }
 /* a widget's options in groups: an option with a "section" starts a new one under a small heading */
 .opt-section { margin: 18px 0 10px; padding-top: 12px; border-top: 1px solid var(--line, #e5e7eb); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
-.field .hint { font-size: 12px; color: var(--muted); }
+.field .hint { font-size: var(--fs-sm); color: var(--muted); }
 .field .hint.macro-help { white-space: pre-line; font-family: ui-monospace, Consolas, monospace; line-height: 1.5; padding: 8px 10px; background: rgba(255, 255, 255, .04); border-radius: 8px; }
 #adbFound { overflow-wrap: anywhere; }
 input[type=text], input[type=number], input[type=time], select, textarea {
-  background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; min-width: 0;
+  background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-2); outline: none; min-width: 0;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-4); }
 .check { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; margin-inline-end: 14px; }
 .check input { accent-color: var(--accent); width: 16px; height: 16px; }
 .check:has(input:disabled) { opacity: .55; cursor: default; }
@@ -87,8 +99,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 /* switch */
 .switch { position: relative; width: 40px; height: 22px; flex: 0 0 40px; }
 .switch input { opacity: 0; width: 0; height: 0; }
-.switch span { position: absolute; inset: 0; background: var(--line); border-radius: 99px; transition: .2s; cursor: pointer; }
-.switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+.switch span { position: absolute; inset: 0; background: var(--line); border-radius: var(--r-pill); transition: var(--dur-base); cursor: pointer; }
+.switch span::after { content: ""; position: absolute; left: 3px; top: 3px; width: 16px; height: 16px; background: #fff; border-radius: 50%; transition: var(--dur-base); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
 .switch input:checked + span { background: var(--accent); }
 .switch input:checked + span::after { left: 21px; }
 
@@ -97,7 +109,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 #pageTabs { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 4px; }
 /* the tabs scroll in their own box (33 pages are 1,500 px), so New page, Export and Import stay in reach */
 .ptab-list { position: relative; display: flex; flex-direction: column; gap: 4px; max-height: calc(100vh - 220px); min-height: 132px; overflow-y: auto; overscroll-behavior: contain; padding: 3px; margin: -3px; }
-.ptab { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 9px; cursor: pointer; border: 1px solid transparent; user-select: none; }
+.ptab { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2); border-radius: var(--r-md); cursor: pointer; border: 1px solid transparent; user-select: none; }
 .ptab:hover { background: var(--panel-2); }
 .ptab.on { background: var(--panel); border-color: var(--line); box-shadow: var(--shadow); font-weight: 600; }
 .ptab.off .pt-name, .ptab.off .pt-ico { opacity: .4; text-decoration: line-through; }
@@ -107,6 +119,19 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .pt-ico { font-size: 16px; }
 .pt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-n { font-size: 11px; color: var(--muted); background: var(--panel-2); border-radius: 6px; padding: 0 6px; }
+/* the sub pages: one header that opens them, and each one indented with the key that opens it */
+.pt-fold { flex: none; display: flex; align-items: center; gap: 8px; min-height: 40px; margin-top: 6px; padding: 6px 10px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font: inherit; font-weight: 600; text-align: start; cursor: pointer; }
+.pt-fold:hover { color: inherit; background: var(--panel-2); }
+.pt-chev { width: 20px; text-align: end; transition: transform .15s; }
+[dir="rtl"] .pt-chev { transform: scaleX(-1); }
+.pt-fold[aria-expanded="true"] .pt-chev { transform: rotate(90deg); }
+.pt-fold .pt-name { flex: 1; }
+.pt-subs { flex: none; display: flex; flex-direction: column; gap: 4px; }
+.ptab.sub { margin-inline-start: 12px; }
+.pt-col { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+.pt-col .pt-name { flex: none; }
+.pt-by { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; font-weight: 400; color: var(--muted); }
+.pt-by.warn { color: var(--warn); white-space: normal; } /* the warning is read whole */
 .canvas-wrap { display: flex; justify-content: center; }
 .stage-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; flex-wrap: wrap; }
 #screenHint { flex: 1 0 100%; }
@@ -114,8 +139,8 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .canvas.auto .wb { opacity: .7; border-style: dashed; }
 /* upright, the frame is as tall as the window allows and as wide as that height gives */
 .phone.upright { width: auto; max-width: calc(72vh * var(--pb-upright-aspect, .62) + 36px); flex: 0 1 100%; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
-.seg button { border: 0; background: var(--panel); padding: 6px 13px; cursor: pointer; font: inherit; font-size: 13px; color: var(--text); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; }
+.seg button { border: 0; background: var(--panel); padding: var(--sp-1) var(--sp-3); cursor: pointer; font: inherit; font-size: var(--fs-md); color: var(--text); }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 #pageEditor.live .layout-hint { display: none; }
 .preview { position: relative; aspect-ratio: 780 / 360; overflow: hidden; border-radius: 10px; background: #000; }
@@ -149,7 +174,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 }
 .pal-cat { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); font-weight: 700; margin: 10px 0 2px 8px; }
 .pal-cat:first-child { margin-top: 0; }
-input[type=search] { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; outline: none; }
+input[type=search] { background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-2); outline: none; }
 /* the installed fonts under Font › Custom font: one row per family, drawn in the family itself */
 .local-fonts { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
 .local-fonts[hidden] { display: none; }
@@ -162,7 +187,7 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .local-font-name { font-size: 17px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .local-font-note { flex: none; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .local-font-list > .hint { margin: 8px 10px; }
-.pal { display: flex; gap: 10px; align-items: center; text-align: start; padding: 6px 8px; border-radius: 9px; border: 1px solid transparent; background: none; cursor: pointer; }
+.pal { display: flex; gap: var(--sp-2); align-items: center; text-align: start; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-md); border: 1px solid transparent; background: none; cursor: pointer; }
 .pal:hover { background: var(--panel-2); border-color: var(--line); }
 .pal-ico { font-size: 20px; width: 28px; text-align: center; }
 .pal b { display: block; font-size: 13px; }
@@ -172,11 +197,11 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 [dir="rtl"] .pal-ico { flex: 0 0 28px; }
 [dir="rtl"] .pal > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .pal-hint { margin: 0 0 8px; }
-.pal-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
-.pal-chip { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 2px 10px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; touch-action: manipulation; }
+.pal-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin: 0 0 var(--sp-1); }
+.pal-chip { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 2px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; touch-action: manipulation; }
 .pal-chip:hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .pal-chip:disabled { opacity: .45; cursor: default; }
-.pal-chip[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.pal-chip[aria-pressed="true"], .pal-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .pal-chip-n { font-variant-numeric: tabular-nums; opacity: .75; }
 .pal-count { min-height: 16px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .pal-meta { display: block; margin-top: 1px; font-size: 11px; font-style: normal; color: var(--muted); }
@@ -195,7 +220,7 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 textarea { width: 100%; resize: vertical; }
 [hidden] { display: none !important; }
 /* Settings › Plugins: one block per installed plugin, and the install review dialog (#40) */
-.plug { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--panel-2); }
+.plug { border: 1px solid var(--line); border-radius: var(--r-lg); padding: 12px 14px; margin-bottom: 10px; background: var(--panel-2); }
 .plug-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .plug-icon { width: 32px; height: 32px; border-radius: 8px; object-fit: contain; flex: 0 0 32px; }
 .plug-name { font-weight: 700; overflow-wrap: anywhere; }
@@ -215,12 +240,12 @@ button.pic-crop { padding: 0; height: 54px; border-radius: 6px; border: 1px soli
 button.pic-crop:hover { border-color: var(--accent); }
 #picCrop { margin: 12px auto; border-radius: 10px; cursor: grab; touch-action: none; user-select: none; }
 #picCrop:active { cursor: grabbing; }
-#picCrop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#picCrop:focus-visible { outline: var(--ring-w) solid var(--ring); outline-offset: 2px; }
 .pair-qrs { display: flex; flex-wrap: wrap; gap: 18px; margin: 12px 0; }
 .pair-qr { flex: 1 1 260px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .pair-qr img { width: min(260px, 100%); aspect-ratio: 1; background: #fff; border-radius: 12px; padding: 6px; }
 .pair-qr.expired img { opacity: .15; }
-.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; width: min(1000px, 100%); max-height: 90vh; overflow-y: auto; }
+.modal-box { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--sp-4) var(--sp-5); width: min(1000px, 100%); max-height: 90vh; overflow-y: auto; }
 .changelog { overflow-wrap: anywhere; }
 .changelog h4 { margin: 18px 0 6px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
 .changelog h5 { margin: 12px 0 4px; font-size: 13px; }
@@ -228,7 +253,7 @@ button.pic-crop:hover { border-color: var(--accent); }
 .changelog li { margin: 4px 0; }
 .changelog hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
 .tpl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
-.tpl { display: flex; flex-direction: column; gap: 4px; text-align: start; padding: 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
+.tpl { display: flex; flex-direction: column; gap: var(--sp-1); text-align: start; padding: var(--sp-2); border-radius: var(--r-lg); border: 1px solid var(--line); background: var(--panel-2); cursor: pointer; }
 .tpl:hover { border-color: var(--accent); }
 .tpl small { color: var(--muted); font-size: 12px; }
 .mini { aspect-ratio: 2.26; display: grid; grid-template-columns: repeat(12, 1fr); grid-template-rows: repeat(6, 1fr); gap: 2px; background: #06080b; border-radius: 8px; padding: 4px; margin-bottom: 4px; }
@@ -241,7 +266,7 @@ button.pic-crop:hover { border-color: var(--accent); }
 .guide-head h3 { margin: 0; flex: 1 1 180px; }
 .guide .guide-lead { color: var(--muted); margin: 0 0 12px; }
 .guide-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.guide-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.guide-step { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--panel-2); }
 .guide-n { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 650; border: 1px solid var(--line); background: var(--panel); }
 .guide-step.done .guide-n { background: var(--ok); border-color: transparent; color: #fff; }
 .guide-step h4 { margin: 3px 0 8px; font-size: 14px; }
@@ -283,7 +308,7 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .rule .ropts summary { cursor: pointer; font-size: 13px; color: var(--muted); font-weight: 600; }
 .rule .ropts[open] summary { margin-bottom: 4px; }
 .rule .days { display: inline-flex; gap: 3px; }
-.rule .day { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 7px; padding: 3px 7px; font-size: 12px; cursor: pointer; }
+.rule .day { border: 1px solid var(--line); background: none; color: var(--muted); border-radius: var(--r-md); padding: 3px 7px; font-size: var(--fs-sm); cursor: pointer; }
 .rule .rgroup { display: grid; gap: 8px; border-inline-start: 2px solid var(--line); padding-inline-start: 10px; margin-inline-start: 4px; }
 .rule .rsub { display: grid; gap: 8px; }
 .rule .rnot { margin-inline-end: 0; font-size: 13px; color: var(--muted); }
@@ -304,8 +329,9 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .console-row textarea { font-family: ui-monospace, Consolas, monospace; }
 .console-dial { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cdir-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.qacct-row { display: grid; grid-template-columns: 130px 130px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-row input[type=color] { width: 44px; height: 34px; padding: 2px; }
-@media (max-width: 700px) { .cal-row { grid-template-columns: 1fr 44px auto; } .feed-row { grid-template-columns: 1fr 1fr auto; } .cam-row { grid-template-columns: 1fr 80px 80px auto; } .cal-row .cal-url { grid-column: 1 / -1; grid-row: 2; } }
+@media (max-width: 700px) { .cal-row { grid-template-columns: 1fr 44px auto; } .feed-row { grid-template-columns: 1fr 1fr auto; } .cam-row { grid-template-columns: 1fr 80px 80px auto; } .cal-row .cal-url { grid-column: 1 / -1; grid-row: 2; } .qacct-row { grid-template-columns: 1fr 1fr auto; } .qacct-row input[type=password] { grid-column: 1 / -1; grid-row: 2; } }
 
 /* shortcuts */
 .deck { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
@@ -317,6 +343,16 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .key .ki { font-size: 26px; line-height: 1; }
 /* the picture the user uploaded for the key, in place of the emoji, at the emoji's own size */
 .key .ki img { width: 1em; height: 1em; object-fit: contain; display: block; }
+/* Icon style "tile": the same tile the phone draws (see .k-tilebg in the panel's style.css) */
+.key.k-tile { background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)); border-color: rgba(255, 255, 255, .1); } /* the colour lives on the tile */
+.key.k-tile .ki { font-size: 30px; }
+.k-tilebg {
+  display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; border-radius: 28%;
+  background: var(--k); color: var(--k-fg, #fff);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--k) 86%, #fff), color-mix(in srgb, var(--k) 78%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 1px 3px rgba(0, 0, 0, .35);
+}
+.k-tilebg .ico { width: 58%; height: 58%; margin: 0; vertical-align: 0; }
 .key .kl { font-size: 12.5px; font-weight: 500; max-width: 92%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .key.sel { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 35%, transparent); }
 .key.add { background: transparent; color: var(--muted); border: 2px dashed var(--line); }
@@ -329,7 +365,7 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .emojis { display: flex; gap: 2px; flex-wrap: wrap; margin-top: 4px; }
 .emojis button { border: 0; background: none; font-size: 18px; width: 30px; height: 30px; border-radius: 6px; cursor: pointer; color: inherit; display: inline-grid; place-items: center; }
 .emojis button:hover { background: var(--panel-2); }
-input[type=color] { width: 42px; height: 34px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); padding: 2px; }
+input[type=color] { width: 42px; height: 34px; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); padding: 2px; }
 .icon-input { width: 70px; text-align: center; font-size: 20px; }
 .custom-icon-preview { width: 30px; height: 30px; object-fit: contain; border-radius: 6px; background: var(--panel-2); }
 
@@ -433,7 +469,7 @@ input[type=color] { width: 42px; height: 34px; border: 1px solid var(--line); bo
 }
 
 /* city search */
-.results { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-top: 6px; }
+.results { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: var(--r-md); overflow: hidden; margin-top: 6px; }
 .results button { text-align: start; border: 0; background: var(--panel); padding: 8px 10px; cursor: pointer; border-bottom: 1px solid var(--line); }
 .results button:last-child { border-bottom: 0; }
 .results button:hover { background: var(--panel-2); }
@@ -455,26 +491,28 @@ input[type=color] { width: 42px; height: 34px; border: 1px solid var(--line); bo
 [dir="rtl"] #general #adbFound, [dir="rtl"] #advanced #info dd { overflow-wrap: anywhere; min-width: 0; }
 [dir="rtl"] textarea.json { direction: ltr; text-align: left; overflow: auto; white-space: pre; }
 textarea.json { width: 100%; min-height: 420px; font: 12.5px/1.5 Consolas, "Cascadia Mono", monospace; resize: vertical; }
-code { background: var(--panel-2); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+code { background: var(--panel-2); padding: 1px 6px; border-radius: var(--r-sm); font-size: var(--fs-sm); }
 dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 dt { color: var(--muted); }
 dd { margin: 0; word-break: break-all; }
 
-.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; transition: .25s; padding: 10px 18px; border-radius: 10px;
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 20px); opacity: 0; transition: var(--dur-base); padding: var(--sp-2) var(--sp-4); border-radius: var(--r-md);
   background: var(--text); color: var(--bg); font-weight: 500; pointer-events: none; z-index: 50; }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { background: var(--danger); color: #fff; }
 .dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .dirty { display: none; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .is-dirty .dirty { display: inline-flex; animation: pb-in .18s var(--ease) backwards; }
-@media (max-width: 1000px) { .dirty span { display: none; } }
+/* the text stays on narrow windows too: a colour dot alone does not say there are unsaved changes */
+.hdr-field { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.hdr-sel { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12.5px; max-width: 160px; min-width: 0; }
 .split { position: relative; display: inline-flex; }
 .split #openPhonePick { padding-inline: 8px; margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
 .split:has(#openPhonePick:not([hidden])) #openPhone { border-start-end-radius: 0; border-end-end-radius: 0; }
 .split #openPhonePick[hidden] { display: none; }
-.split-menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 20; min-width: 220px; padding: 10px 12px;
-  display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
-  box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+.split-menu { position: absolute; top: calc(100% + 6px); inset-inline-end: 0; z-index: 20; min-width: 220px; padding: var(--sp-2) var(--sp-3);
+  display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md);
+  box-shadow: var(--shadow-pop); }
 .split-menu[hidden] { display: none; }
 .split-menu .check { margin: 0; }
 .split-menu .hint { margin: 0; font-size: 12px; }
@@ -487,31 +525,30 @@ dd { margin: 0; word-break: break-all; }
 /* ---------------------------------------------------------------- feel: feedback, targets, focus, motion
    Fitts: bigger hit areas, nothing moves under the pointer. Doherty: every control answers within 100 ms
    (hover, press, busy). Zeigarnik: unsaved work is named. Only transform/opacity animate (plus colours). */
-:root { --ease: cubic-bezier(.2, .7, .2, 1); }
 html { scrollbar-gutter: stable; -webkit-tap-highlight-color: transparent; }
 body { -webkit-font-smoothing: antialiased; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 button, a, select, summary, label.switch, .seg button { touch-action: manipulation; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
-.switch input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+:focus-visible { outline: var(--ring-w) solid var(--ring); outline-offset: 2px; }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: var(--ring-w) solid var(--ring); outline-offset: 1px; border-color: var(--accent); }
+.switch input:focus-visible + span { outline: var(--ring-w) solid var(--ring); outline-offset: 2px; }
 .seg button:focus-visible { outline-offset: -3px; }
 
 .btn, .icon-btn, .ptab, nav a, .seg button, .pal, .tpl, .key, .wb, .day, .results button, .emojis button, .stack-btn-sm, .swatches button,
 input, select, textarea {
-  transition: background-color .12s ease, border-color .12s ease, color .12s ease, box-shadow .12s ease, opacity .12s ease, transform .12s ease;
+  transition: background-color var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease, box-shadow var(--dur-fast) ease, opacity var(--dur-fast) ease, transform var(--dur-fast) ease;
 }
-.btn { min-height: 36px; }
-.btn.sm { min-height: 32px; }
+.btn { min-height: var(--ctl-h); }
+.btn.sm { min-height: var(--ctl-h-sm); }
 .btn:hover:not(:disabled) { background: var(--panel-2); }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #000); }
 .btn:disabled { cursor: not-allowed; }
 .btn:active:not(:disabled), .icon-btn:active:not(:disabled), .seg button:active, .day:active { transform: scale(.97); }
-.icon-btn { width: 36px; height: 36px; }
+.icon-btn { width: var(--ctl-h); height: var(--ctl-h); }
 .icon-btn:hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .seg button { min-height: 34px; }
 .seg button:hover:not(.on) { background: var(--panel-2); }
-nav a { border: 1px solid transparent; padding: 10px 12px; }
+nav a { border: 1px solid transparent; padding: var(--sp-2) var(--sp-3); }
 .ptab { min-height: 40px; }
 .ptab:active { background: var(--panel-2); }
 .wb:hover:not(.sel) { border-color: color-mix(in srgb, var(--accent) 55%, #2c3647); }
@@ -529,10 +566,10 @@ nav a { border: 1px solid transparent; padding: 10px 12px; }
 .switch span::after { transition: transform .15s var(--ease); }
 .switch input:checked + span::after { left: 3px; transform: translateX(18px); }
 
-.pill { transition: background-color .2s ease, border-color .2s ease; }
+.pill { transition: background-color var(--dur-base) ease, border-color var(--dur-base) ease; }
 .pill.on i { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent); }
 .pill.on { border-color: color-mix(in srgb, var(--ok) 40%, var(--line)); }
-.lead { font-size: 13px; line-height: 1.55; max-width: 78ch; }
+.lead { font-size: var(--fs-md); line-height: var(--lh-loose); max-width: 78ch; }
 .palette, .modal-box { overscroll-behavior: contain; }
 
 /* a button that is working says so without changing size */
@@ -550,7 +587,7 @@ section.on { animation: pb-in .18s var(--ease) backwards; }
 /* the toast confirms (peak-end) and keeps an error up longer */
 .toast { display: flex; align-items: center; gap: 9px; max-width: min(92vw, 560px); transition: opacity .2s ease, transform .25s var(--ease); }
 summary { padding: 8px 0; cursor: pointer; }
-summary:focus-visible { outline-offset: 0; border-radius: 6px; }
+summary:focus-visible { outline-offset: 0; border-radius: var(--r-sm); }
 .toast::before { content: "✓"; display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 700;
   background: var(--accent); color: var(--accent-ink); }
 .toast.err::before { content: "!"; background: #fff; color: var(--danger); }
@@ -565,9 +602,9 @@ nav a[href="#advanced"]::before { -webkit-mask-image: url("data:image/svg+xml,%3
 nav a[href="#guide"]::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m3%2017%202%202%204-4'/%3E%3Cpath%20d='m3%207%202%202%204-4'/%3E%3Cpath%20d='M13%206h8'/%3E%3Cpath%20d='M13%2012h8'/%3E%3Cpath%20d='M13%2018h8'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='black'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='m3%2017%202%202%204-4'/%3E%3Cpath%20d='m3%207%202%202%204-4'/%3E%3Cpath%20d='M13%206h8'/%3E%3Cpath%20d='M13%2012h8'/%3E%3Cpath%20d='M13%2018h8'/%3E%3C/svg%3E"); }
 
 /* ---------------------------------------------------------------- feel, round 2: clearer selection, calmer chrome */
-h2 { font-size: 24px; font-weight: 700; letter-spacing: -.01em; margin-bottom: 6px; }
-nav { gap: 4px; }
-nav a { display: flex; align-items: center; gap: 10px; color: var(--muted); font-weight: 500; }
+h2 { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -.01em; margin-bottom: var(--sp-1); }
+nav { gap: var(--sp-1); }
+nav a { display: flex; align-items: center; gap: var(--sp-2); color: var(--muted); font-weight: 500; }
 nav a::before { content: ""; width: 18px; height: 18px; flex: none; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
 /* a setting row is a name and a value: the icon box above belongs to the links back to the old sections only */
 nav a[href^="#s/"]::before { content: none; }
@@ -583,13 +620,13 @@ nav a.on::before { color: var(--accent); }
    height, so a taller header on a touch screen pushes the list down instead of covering it */
 #nav { position: sticky; top: var(--hdr-h, 61px); align-self: start; max-height: calc(100vh - var(--hdr-h, 61px) - 24px); overflow-y: auto; overscroll-behavior: contain; }
 .idx-filter { position: relative; margin-bottom: 12px; }
-.idx-filter input { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; padding-inline-start: 30px; font-size: 13px; }
+.idx-filter input { width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--sp-2) var(--sp-2); padding-inline-start: 30px; font-size: var(--fs-md); }
 .idx-filter input:focus { border-color: var(--accent); }
 .idx-filter .ico { position: absolute; inset-inline-start: 9px; top: 8px; width: 14px; height: 14px; color: var(--muted); }
 .idx-group { margin-bottom: 12px; }
-.idx-title, .idx-sub { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px;
-  border: 0; border-radius: 8px; background: transparent; text-align: start; font: inherit; font-size: 11px; letter-spacing: .07em;
-  text-transform: uppercase; color: var(--muted); font-weight: 700; padding: 4px 10px; cursor: pointer; }
+.idx-title, .idx-sub { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 28px;
+  border: 0; border-radius: var(--r-md); background: transparent; text-align: start; font: inherit; font-size: var(--fs-xs); letter-spacing: .07em;
+  text-transform: uppercase; color: var(--muted); font-weight: 700; padding: var(--sp-1) var(--sp-2); cursor: pointer; }
 .idx-title:hover:not(:disabled), .idx-sub:hover:not(:disabled) { background: var(--panel-2); color: var(--text); }
 .idx-title:disabled, .idx-sub:disabled { cursor: default; opacity: 1; }
 @media (pointer: coarse) { .idx-title, .idx-sub { min-height: 44px; } }
@@ -617,12 +654,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 #crumb { color: var(--muted); font-size: 12.5px; margin: 0 0 6px; }
 #crumb[hidden] { display: none; }
 #crumb b { color: var(--text); font-weight: 600; }
-.card { padding: 18px 20px; border-radius: 16px; }
-.card h3 { font-size: 16px; margin-bottom: 14px; }
+.card { padding: var(--sp-4) var(--sp-5); border-radius: var(--r-lg); }
+.card h3 { font-size: var(--fs-lg); margin-bottom: var(--sp-3); }
 
 /* long intro text: two lines, one click opens it */
 .lead.clamp:not(.open) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.lead.long { cursor: pointer; position: relative; padding-inline-end: 28px; border-radius: 6px; }
+.lead.long { cursor: pointer; position: relative; padding-inline-end: 28px; border-radius: var(--r-sm); }
 .lead.long::after { content: ""; position: absolute; right: 4px; top: 5px; width: 16px; height: 16px; background: var(--muted);
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -657,10 +694,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 @media (max-width: 800px) {
   nav a { flex: none; min-height: 44px; display: flex; align-items: center; white-space: nowrap; }
   header { flex-wrap: wrap; padding: 10px 16px; gap: 10px; }
+  .hdr-field { flex: 1 1 140px; } /* the two pickers share a row; Open on phone, Revert and Save take the next */
+  .hdr-sel { flex: 1; width: 100%; max-width: none; }
   #openPhoneSplit { margin-left: auto; } /* wrapped to a new row, its menu would open past the left edge */
   input, select, textarea { font-size: 16px; } /* below 16px iOS zooms the page on focus */
 }
-@media (max-width: 600px) { header { position: static; } } /* a wrapped sticky header would eat a third of the screen */
+/* on a phone each picker takes a row of its own: two side by side clipped "Follow system" and longer languages */
+@media (max-width: 600px) { .hdr-field, .dirty { flex: 1 1 100%; } header .btn { padding-inline: var(--sp-2); } } /* the unsaved text gets a row when it shows, so Save keeps the buttons' row */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .toast { transform: translate(-50%, 0); }
@@ -682,12 +722,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   <span class="pill" id="phone"><i></i><span data-i18n="s.phoneStatus">Phone…</span></span>
   <button class="btn sm upd-top" id="updTop" hidden></button>
   <div class="spacer"></div>
-  <select id="themeSel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px">
-    <option value="auto" data-i18n="lang.auto">Follow system</option>
-    <option value="light" data-i18n="s.colorScheme.light">Light</option>
-    <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
-  </select>
-  <select id="langSel" data-i18n-title="lang.label" title="Language" aria-label="Language" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px"></select>
+  <label class="hdr-field"><span data-i18n="s.display.theme">Theme</span>
+    <select id="themeSel" class="hdr-sel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme">
+      <option value="auto" data-i18n="lang.auto">Follow system</option>
+      <option value="light" data-i18n="s.colorScheme.light">Light</option>
+      <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
+    </select></label>
+  <label class="hdr-field"><span data-i18n="lang.label">Language</span>
+    <select id="langSel" class="hdr-sel" data-i18n-title="lang.label" data-i18n-aria="lang.label" title="Language" aria-label="Language"></select></label>
   <span class="dirty" role="status" data-i18n-title="s.unsavedChanges" title="Unsaved changes"><i class="dirty-dot"></i><span data-i18n="s.unsavedChanges">Unsaved changes</span></span>
   <button class="btn primary" id="restartBtn" hidden title="Wi-Fi settings change after a restart" data-i18n="s.restartApply" data-i18n-title="s.restartApplyTitle">Restart to apply</button>
   <span class="split" id="openPhoneSplit">
@@ -847,8 +889,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:0 0 12px" data-i18n-html="s.cal.hint">For the <b>Agenda</b> widget and calendar rules. Paste an iCalendar (ICS) address:
           Google Calendar › Settings › your calendar › <i>Secret address in iCal format</i>; Outlook › Settings › Calendar › Shared calendars ›
           <i>Publish a calendar</i> (ICS link); iCloud › share as a public calendar (<code>webcal://</code> works). The addresses stay on this computer.</p>
+        <p class="hint" id="calMacHint" style="margin:0 0 12px;display:none" data-i18n="s.cal.macHint">On this Mac you can also add the calendars of the Calendar app, including ones that cannot publish an ICS address (such as a work Exchange calendar). PhoneBox only reads them.</p>
         <div id="calList"></div>
+        <div id="calMacPick" hidden></div>
         <button class="btn sm" id="calAdd" data-i18n="s.calendars.add">＋ Add a calendar</button>
+        <button class="btn sm" id="calAddMac" style="display:none" data-i18n="s.cal.addMac">＋ Add a calendar of this Mac</button>
       </div>
 
       <div class="card" data-area="data">
@@ -1147,10 +1192,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" style="margin:0"><label data-i18n="lang.label">Language</label>
             <select data-bind="display.language" id="displayLangSel"></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.theme">Theme</label>
-            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="system" data-i18n="lang.auto">Follow system</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option><option value="neumorphism" data-i18n="s.display.theme.neumorphism">Neumorphism</option><option value="depth" data-i18n="s.display.theme.depth">Depth</option></select></div>
+            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="system" data-i18n="lang.auto">Follow system</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option><option value="neumorphism" data-i18n="s.display.theme.neumorphism">Neumorphism</option><option value="depth" data-i18n="s.display.theme.depth">Depth</option><option value="umber" data-i18n="s.display.theme.umber">Umber</option><option value="slate" data-i18n="s.display.theme.slate">Slate</option><option value="paper" data-i18n="s.display.theme.paper">Paper</option></select></div>
+          <div class="field" style="margin:0"><label data-i18n="s.display.font">Font</label>
+            <select data-bind="display.fontStyle"><option value="system" data-i18n="s.display.font.system">System</option><option value="rounded" data-i18n="s.display.font.rounded">Rounded</option><option value="serif" data-i18n="s.display.font.serif">Serif</option><option value="mono" data-i18n="s.display.font.mono">Mono</option></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.accent">Accent colour</label><input type="color" data-bind="display.accent" style="width:56px;height:36px;padding:2px"></div>
-          <label class="check" style="margin-bottom:8px"><input type="checkbox" data-bind="display.artTint"> <span data-i18n="s.display.artTint">Tint the background with the album art</span></label>
+          <div class="field" style="margin:0"><label for="displayArtTint" data-i18n="s.display.artTint">Tint the background with the album art</label>
+            <select id="displayArtTint" data-bind="display.artTint" data-type="artTint"><option value="off" data-i18n="s.artTint.off">Off</option><option value="subtle" data-i18n="s.artTint.subtle">Subtle</option><option value="vivid" data-i18n="s.artTint.vivid">Vivid</option><option value="immersive" data-i18n="s.artTint.immersive">Immersive</option></select></div>
         </div>
+        <p class="hint" style="margin:-4px 0 12px" data-i18n="s.artTint.hint">Vivid and Immersive colour the page with the cover's main colours, kept dark or light enough for the text. A page can have its own level in Page appearance; it then keeps it whatever is chosen here.</p>
         <label class="check" style="margin-bottom:12px"><input type="checkbox" data-bind="display.eInk"> <span data-i18n="s.display.eInk">E-ink screen</span></label>
         <label class="check" style="margin-bottom:12px"><input type="checkbox" data-bind="display.noShadows"> <span data-i18n="s.display.noShadows">Disable shadows</span></label>
         <div class="field" style="max-width:420px">
@@ -1172,6 +1221,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span class="hint" data-i18n="s.display.orientationHint">You design pages in landscape; in portrait the panel arranges the widgets by itself, top to bottom. Tablets use the same pages, just bigger.</span></div>
         <label class="check"><input type="checkbox" data-bind="display.tabletRows" id="tabletRowsOpt"> <span data-i18n="s.display.tabletRows">More rows on a tablet</span></label>
         <span class="hint" style="display:block;margin:-4px 0 10px" data-i18n="s.display.tabletRowsHint">A landscape tablet keeps the 12 columns and gets more rows (about 8 to 10, from its screen), so a page holds more widgets; upright, it packs 12 across. Widgets below the top 6 rows show only on a tablet: a phone leaves them out without a sign. Update the PhoneBox app on the tablet first, as an older app squeezes those widgets onto extra rows.</span>
+        <label class="check"><input type="checkbox" data-bind="display.phoneCardEdit" id="phoneCardEditOpt"> <span data-i18n="s.display.phoneCardEdit">Resize cards on the phone</span></label>
+        <span class="hint" style="display:block;margin:-4px 0 10px" data-i18n="s.display.phoneCardEditHint">Hold a card on the landscape panel, then drag its corner to resize it. The new size is saved on this computer, so every phone shows it. Off by default, so a stray touch on a wall panel cannot change cards. Update the PhoneBox app on the phone first.</span>
         <div class="field" style="max-width:420px"><label for="weekStart" data-i18n="s.display.weekStart">First day of the week</label>
           <select id="weekStart" data-bind="display.weekStart"><option value="monday" data-i18n="s.display.weekStart.monday">Monday</option><option value="sunday" data-i18n="s.display.weekStart.sunday">Sunday</option><option value="auto" data-i18n="s.display.weekStart.auto">Follow the display language</option></select></div>
           <div class="field" style="max-width:460px">
@@ -1253,6 +1304,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <span class="hint" data-i18n="s.display.pageBarHint">The page bar shows each page's icon and name; tap one to go there. Always shown, it takes a strip of the screen and the pages get a little smaller.</span>
         <label class="check"><input type="checkbox" data-bind="display.ringPages"> <span data-i18n="s.display.ringPages">Pages in a ring: past the last page, the first one comes in as you swipe</span></label>
+        <div class="field" style="margin:10px 0 0"><label for="displayPageSwipe" data-i18n="s.display.pageSwipe">Swipe to turn the page</label>
+          <select id="displayPageSwipe" data-bind="display.pageSwipe"><option value="off" data-i18n="s.display.pageSwipe.off">Off</option><option value="short" data-i18n="s.display.pageSwipe.short">Short</option><option value="normal" data-i18n="s.display.pageSwipe.normal">Normal</option><option value="long" data-i18n="s.display.pageSwipe.long">Long</option></select>
+          <span class="hint" data-i18n="s.display.pageSwipeHint">How far a finger slides sideways before the page starts to turn. Short and Long wait for a longer slide than Normal, so a tap whose finger slips stays a tap. Off: only the dots, the page bar and the volume keys turn the page.</span></div>
       </div>
 
       <div class="card" data-status="display.pixelShift" data-area="device">
@@ -1330,12 +1384,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="charge.reminderAutoDismiss"> <span data-i18n="s.battery.reminderAutoDismiss">Dismiss reminders after three seconds</span></label>
       </div>
 
-      <div class="card" data-status="batteries.corsair,batteries.sonix" data-area="device" id="deviceBatteriesCard">
+      <div class="card" data-status="batteries.corsair,batteries.sonix,batteries.logitech" data-area="device" id="deviceBatteriesCard">
         <h3 data-i18n="s.devBatteries.title">Device batteries</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.corsairHint">Show Corsair wireless headsets, mice and keyboards on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.</p>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.sonixHint">Show AULA and AJAZZ wireless keyboards on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.</p>
         <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.sonix" aria-labelledby="sonixBatteriesLabel"><span></span></label> <span id="sonixBatteriesLabel" data-i18n="s.devBatteries.sonix">Read AULA and AJAZZ keyboard batteries</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.logitechHint">Show Logitech wireless mice, keyboards and headsets on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and G HUB keeps working.</p>
+        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.logitech" aria-labelledby="logitechBatteriesLabel"><span></span></label> <span id="logitechBatteriesLabel" data-i18n="s.devBatteries.logitech">Read Logitech device batteries</span></div>
       </div>
 
       <div class="card" data-status="cursor.sessions" data-area="ai">
@@ -1404,6 +1460,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="cline.shareSessionTitles"> <span data-i18n="s.cline.shareSessionTitles">Show Cline session titles on the phone (Cline writes a title for each session)</span></label>
       </div>
 
+      <div class="card" data-status="kiro.sessions" data-area="ai">
+        <h3 data-i18n="s.kiro.title">Kiro sessions</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.kiro.hint">Show recent Kiro sessions (IDE and CLI) on the AI sessions widget (off by default). Kiro keeps them under ~/.kiro/sessions, and a running Kiro holds a lease on each one it has open (~/.kiro/session-leases). The row shows the workspace folder, the status (working, waiting for an approval, idle), the model, the credits the session used and how full its context is; prompts, replies and tool arguments stay off the row. Kiro's plan usage (credits used of the month's limit) is the "Kiro" provider of the AI quotas widgets, read from the IDE's own log.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="kiro.sessions" aria-labelledby="kiroSessionsLabel"><span></span></label> <span id="kiroSessionsLabel" data-i18n="s.kiro.sessions">Show Kiro sessions</span></div>
+        <label class="check"><input type="checkbox" data-bind="kiro.shareSessionTitles"> <span data-i18n="s.kiro.shareSessionTitles">Show Kiro session titles on the phone (Kiro writes a title for each chat)</span></label>
+        <label class="check"><input type="checkbox" data-bind="kiro.shareConversation"> <span data-i18n="s.kiro.shareConversation">Show the conversation on the phone (your recent prompts, Kiro's replies and the names of its last steps, read from the session's messages.jsonl when you open a session)</span></label>
+      </div>
+
       <div class="card" data-area="device" id="bridgeCard" style="display:none">
         <h3 data-i18n="s.bridge.title">Phone bridge</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.bridge.hint">Share what you copy between this Mac and the paired phone (off by default). The text goes only to your own phone over the PhoneBox link and is not stored. The PhoneBox app has its own Phone bridge switch, and both must be on.</p>
@@ -1464,6 +1528,8 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="claude.phoneApprovals"><span></span></label> <span data-i18n="s.claude.askOnPhone">Ask on the phone</span></div>
         <label class="check"><input type="checkbox" data-bind="claude.shareSessionTitles"> <span data-i18n="s.claude.shareSessionTitles">Show Claude Code chat titles on the phone (Claude Code often draws them from your first prompt)</span></label>
         <label class="check"><input type="checkbox" data-bind="claude.watchWsl"> <span data-i18n="s.claude.watchWsl">Also watch Claude Code in WSL: its sessions, and its sign-in for the quota when Windows has none (a stopped distro is never started for this)</span></label>
+        <label class="check"><input type="checkbox" data-bind="claude.remoteHooks"> <span data-i18n="s.claude.remoteHooks">Also take permission prompts and replies from Claude Code on other machines (a server, a NAS, a VM) over Wi-Fi &amp; Tailscale</span></label>
+        <div id="claudeRemote" style="margin:0 0 10px 26px" hidden></div>
         <p class="hint" style="margin:10px 0 6px" data-i18n="s.claude.extraDirs">Other Claude Code accounts for the quota, sessions and permission prompts: a label and the folder used as CLAUDE_CONFIG_DIR. Only the label reaches the phone. The label is part of the card id: renaming it changes the id, so pick the account again in widgets set to it.</p>
         <div id="claudeDirList"></div>
         <div style="margin-bottom:10px"><button class="btn sm" id="claudeDirAdd" data-i18n="s.claude.extraDirsAdd">＋ Add an account</button></div>
@@ -1501,7 +1567,7 @@ codex</pre>
             <option value="compact" data-i18n="s.workbuddy.progressDetail.compact">Compact — a segment bar on the row</option>
             <option value="full" data-i18n="s.workbuddy.progressDetail.full">Full — every step expanded under the row</option>
           </select></div>
-        <label class="check"><input type="checkbox" data-bind="workBuddy.showUsage"> <span data-i18n="s.workbuddy.showUsage">Show token and credit totals in the session details (today, this month, busiest models)</span></label>
+        <label class="check"><input type="checkbox" data-bind="workBuddy.showUsage"> <span data-i18n="s.workbuddy.showUsage">Show this task's token and credit totals in its details (today, this month, models used)</span></label>
 
         <div class="row" style="margin:14px 0 4px"><b style="min-width:92px">OpenCode</b></div>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.opencode.hint">OpenCode permission prompts and agent questions reach the phone while its background service is running. Off until you turn it on here. Allow always saves the requested pattern for the project, so it arms only after a short countdown.</p>
@@ -1535,10 +1601,13 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_ollama"> Ollama</label>
             <label class="check"><input type="checkbox" id="cb_vibe" checked> Mistral Vibe</label>
             <label class="check"><input type="checkbox" id="cb_opencode"> OpenCode</label>
+            <label class="check"><input type="checkbox" id="cb_opencodego"> OpenCode Go</label>
             <label class="check"><input type="checkbox" id="cb_zai"> Z.ai</label>
             <label class="check"><input type="checkbox" id="cb_minimax"> MiniMax</label>
+            <label class="check"><input type="checkbox" id="cb_kimi"> Kimi for Coding</label>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
+            <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
@@ -1547,6 +1616,8 @@ codex</pre>
           <span class="hint" data-i18n="s.quotas.ollamaHint">Ollama (off by default) needs an API key: create one at ollama.com/settings/keys and paste it below, or set the OLLAMA_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks ollama.com only while an enabled page shows Ollama quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.zaiHint">Z.ai (off by default) needs an API key: create one at z.ai and paste it below, or set the ZAI_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.z.ai only while an enabled page shows Z.ai quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.minimaxHint">MiniMax (off by default) needs a Token Plan subscription key (a pay-as-you-go API key is refused): create one at platform.minimax.io and paste it below, or set the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site). The key is write-only: this page never shows it again. PhoneBox asks minimax.io (minimaxi.com for a China key) only while an enabled page shows MiniMax quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.opencodeGoHint">OpenCode Go (off by default) needs the API key of your plan: paste it below, or set the OPENCODE_GO_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks opencode.ai only while an enabled page shows OpenCode Go quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.kimiHint">Kimi for Coding (off by default) needs a Kimi Code API key: paste it below, or set the KIMI_CODE_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.kimi.com only while an enabled page shows Kimi quotas, and never sends the key to the phone or the log.</span>
         </div>
         <div class="grid2" style="margin-top:8px">
           <div class="field"><label for="ollamaKey" data-i18n="s.quotas.ollamaKey">Ollama API key</label><input id="ollamaKey" type="password" autocomplete="new-password" spellcheck="false">
@@ -1555,6 +1626,19 @@ codex</pre>
             <button class="btn sm" id="zaiKeyRemove" data-i18n="s.quotas.zaiRemoveKey" hidden>Remove the saved key</button></div>
           <div class="field"><label for="minimaxKey" data-i18n="s.quotas.minimaxKey">MiniMax API key</label><input id="minimaxKey" type="password" autocomplete="new-password" spellcheck="false">
             <button class="btn sm" id="minimaxKeyRemove" data-i18n="s.quotas.minimaxRemoveKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="opencodeGoKey" data-i18n="s.quotas.opencodeGoKey">OpenCode Go API key</label><input id="opencodeGoKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="opencodeGoKeyRemove" data-i18n="s.quotas.opencodeGoRemoveKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="kimiKey" data-i18n="s.quotas.kimiKey">Kimi for Coding API key</label><input id="kimiKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="kimiKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label data-i18n="s.quotas.accountsTitle">Other accounts</label>
+          <span class="hint" data-i18n="s.quotas.accountsHint">Z.ai, Ollama and MiniMax can have more than one account. Each one gets a card of its own on the AI quotas widget, next to the card of the provider's own key. The keys are write-only: this page never shows them again, and PhoneBox asks a provider only while an enabled page shows its quotas.</span>
+          <div id="quotaAccountList"></div>
+          <button class="btn sm" id="quotaAccountAdd" data-i18n="s.quotas.addAccount">＋ Add an account</button>
+          <span class="hint" style="margin-top:10px" data-i18n="s.quotas.codexHomes">Other Codex profiles for the quota and sessions: a label and the folder used as CODEX_HOME. Only the label reaches the phone. The label is part of the card id: renaming it changes the id, so pick the profile again in widgets set to it.</span>
+          <div id="codexHomeList"></div>
+          <button class="btn sm" id="codexHomeAdd" data-i18n="s.quotas.codexHomesAdd">＋ Add a profile</button>
         </div>
         <div class="field" style="margin-top:10px">
           <label class="check"><input type="checkbox" data-bind="codexBar.rotate"> <span data-i18n="s.quotas.rotate">Rotate providers automatically</span></label>
@@ -1678,7 +1762,7 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="updates.auto"><span></span></label> <span data-i18n="s.updates.auto">Install new releases automatically</span></div>
         <p class="hint" style="margin:0 0 12px"><span data-i18n="s.upd.checksBefore">Checks</span> <span id="updRepo"></span> <span data-i18n="s.upd.checksAfter">on GitHub every 6 hours. The phone app is installed over USB without a prompt on the phone; the agent replaces its own files and restarts.</span></p>
         <dl id="updInfo"></dl>
-        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updState"></span></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updManaged" hidden></span><span class="hint" id="updState"></span></div>
       </div>
     </section>
 
@@ -1747,7 +1831,10 @@ codex</pre>
 <script src="../panel/locale-zz-night.js"></script>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
+<script src="../panel/locale-zz-metric-details.js"></script>
+<script src="../panel/locale-zz-disk-metric.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
+<script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
 <script src="../panel/locale-zz-media-volume.js"></script>
 <script src="../panel/locale-zz-page-button-titles.js"></script>
@@ -1759,10 +1846,14 @@ codex</pre>
 <script src="../panel/locale-zz-rule-conditions.js"></script>
 <script src="../panel/locale-zz-rule-sentence.js"></script>
 <script src="../panel/locale-zz-colorscheme.js"></script>
+<script src="../panel/locale-zz-mac-calendars.js"></script>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
+<script src="../panel/locale-zz-hide-empty.js"></script>
+<script src="../panel/locale-zz-agenda.js"></script>
 <script src="../panel/locale-zz-trello.js"></script>
 <script src="../panel/locale-zz-gitea.js"></script>
 <script src="../panel/locale-zz-mail.js"></script>
@@ -1772,6 +1863,7 @@ codex</pre>
 <script src="../panel/locale-zz-changelog.js"></script>
 <script src="../panel/locale-zz-ghstars.js"></script>
 <script src="../panel/locale-zz-hermes.js"></script>
+<script src="../panel/locale-zz-kiro.js"></script>
 <script src="../panel/locale-zz-spectrum-source.js"></script>
 <script src="../panel/locale-zz-clipboard.js"></script>
 <script src="../panel/locale-zz-ghnotes.js"></script>
@@ -1783,7 +1875,9 @@ codex</pre>
 <script src="../panel/locale-zz-appupdate.js"></script>
 <script src="../panel/locale-zz-microphone-mute.js"></script>
 <script src="../panel/locale-zz-listen-keep.js"></script>
+<script src="../panel/locale-zz-listen-silence.js"></script>
 <script src="../panel/locale-zz-second-brain.js"></script>
+<script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
 <script src="../panel/locale-zz-local-file-art.js"></script>
@@ -1793,6 +1887,7 @@ codex</pre>
 <script src="../panel/locale-zz-phone-oled.js"></script>
 <script src="../panel/locale-zz-screen-camera.js"></script>
 <script src="../panel/locale-zz-customfont.js"></script>
+<script src="../panel/locale-zz-quiet-themes.js"></script>
 <script src="../panel/locale-zz-tab-camera.js"></script>
 <script src="../panel/locale-zz-phone-access.js"></script>
 <script src="../panel/locale-zz-lan-extra-hosts.js"></script>
@@ -1805,8 +1900,12 @@ codex</pre>
 <script src="../panel/locale-zz-phonequeue.js"></script>
 <script src="../panel/locale-zz-browser-panel.js"></script>
 <script src="../panel/locale-zz-plugins.js"></script>
+<script src="../panel/locale-zz-opencodego.js"></script>
+<script src="../panel/locale-zz-kimi.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
+<script src="../panel/locale-zz-quota-list.js"></script>
+<script src="../panel/locale-zz-icon-style.js"></script>
 <script src="../panel/locale-zz-widget-list.js"></script>
 <script src="../panel/locale-zz-game-keys.js"></script>
 <script src="../panel/locale-zz-setup-guide.js"></script>
@@ -1814,7 +1913,17 @@ codex</pre>
 <script src="../panel/locale-zz-sonix.js"></script>
 <script src="../panel/locale-zz-ring-pages.js"></script>
 <script src="../panel/locale-zz-page-animations.js"></script>
+<script src="../panel/locale-zz-page-swipe.js"></script>
+<script src="../panel/locale-zz-card-edit.js"></script>
+<script src="../panel/locale-zz-dev-servers.js"></script>
+<script src="../panel/locale-zz-games.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
+<script src="../panel/locale-zz-quota-accounts.js"></script>
+<script src="../panel/locale-zz-logitech.js"></script>
+<script src="../panel/locale-zz-claude-remote.js"></script>
+<script src="../panel/locale-zz-codex-profiles.js"></script>
+<script src="../panel/locale-zz-screens-key.js"></script>
+<script src="../panel/locale-zz-packaged.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2047,6 +2156,8 @@ const PRESETS_MACOS = [
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
 ];
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
+// keys that read their on / off state from the computer (Shortcuts.HasOwnState)
+const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -2058,6 +2169,7 @@ const PRESETS = [
   ['taskmgr.exe', 'Task Manager'],
   ['builtin:mute', 'Built-in: toggle mute'],
   ['builtin:monitor-off', 'Built-in: turn monitors off'],
+  ['builtin:screens', 'Built-in: screens off / on (one key, each monitor)'],
   ['builtin:lock', 'Built-in: lock the PC'],
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
   ['builtin:phone-mic', 'Built-in: phone mic mute / unmute (args: mute or unmute to set it)'],
@@ -2253,7 +2365,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'zai', 'minimax', 'commandcode', 'cline'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -2262,13 +2374,21 @@ function optVal(w, o) {
   // The previous Clock alignment value is an alias for the logical start.
   return w.type === 'clock' && o.key === 'align' && value === 'left' ? 'start' : value;
 }
-/** An option can depend on a sibling's value (is / not) or on what's selected in a multi-choice list (includesAny). */
-function optionShown(w, d, o) {
+/**
+ * An option can depend on a sibling's value (is / not) or on what's selected (includesAny: one of the choices picked
+ * in a multi-choice list, or a single choice that is one of them).
+ */
+function optionShown(w, d, o, seen = new Set()) {
+  if (o.os && osName !== o.os) return false;
   if (!o.showWhen) return true;
   const { key, is, not, includesAny } = o.showWhen;
   const driver = d.options.find((x) => x.key === key);
+  // an option hangs off a hidden one too: the card colours show only while the cards layout is chosen. A plugin's
+  // options may name each other in a loop (a on b, b on a); the chain is followed once round, then only values count.
+  seen.add(o.key);
+  if (driver && !seen.has(driver.key) && !optionShown(w, d, driver, seen)) return false;
   const v = driver ? optVal(w, driver) : undefined;
-  if (includesAny) return Array.isArray(v) && includesAny.some((choice) => v.includes(choice));
+  if (includesAny) return Array.isArray(v) ? includesAny.some((choice) => v.includes(choice)) : includesAny.includes(v);
   if (is !== undefined) return v === is;
   return v !== not;
 }
@@ -2282,6 +2402,7 @@ function optionLabel(w, d, o) {
 function defaultOptions(type) {
   const options = {};
   for (const o of widgetDef(type)?.options || []) {
+    if (o.os && osName !== o.os) continue;
     if (o.key === 'providers' && FOLLOWS_SHARED.has(type)) continue; // follows the shared list until the widget picks its own
     options[o.key] = Array.isArray(o.default) ? [...o.default] : o.default;
   }
@@ -2404,7 +2525,8 @@ function uprightSpot(page, ww, hh, minW, minH, at = (o) => gridLib.uprightPlace(
   const cols = EDITOR_SCREENS.upright.cols, rows = EDITOR_SCREENS.upright.rows, size = gridLib.portraitSize({ w: ww, h: hh }, cols);
   return freeSpot(page, size.w, size.h, minW, minH, cols, rows, at);
 }
-/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself. */
+/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself.
+ *  Editing a custom upright layout, a widget that fits there but not in landscape goes in upright only (#1939). */
 function newWidgetSpot(page, ww, hh, minW, minH) {
   let spot;
   if (!uprightOn()) spot = freeSpot(page, ww, hh, minW, minH);
@@ -2414,11 +2536,14 @@ function newWidgetSpot(page, ww, hh, minW, minH) {
     spot = freeSpot(page, ww, hh, minW, minH, cols, catalog.rows || 6, landscape)
       || (tabletRowsOn() ? freeSpot(page, ww, hh, minW, minH, cols, catalog.maxRows || 18, landscape) : null);
   }
-  if (spot && ownUpright(page)) {
-    const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (!ownUpright(page)) return spot;
+  const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (spot) {
     if (upright) spot.upright = upright;
+    return spot;
   }
-  return spot;
+  // Left off landscape; the landscape editor lists it to place once there is room.
+  return uprightOn() && upright ? { x: 0, y: 0, w: ww, h: hh, landscapeHidden: true, upright } : null;
 }
 
 // Widgets that arrive through Apply JSON or an imported page file can lack a grid position. Without one a drag
@@ -2457,22 +2582,43 @@ const pageNumber = (i) => (cfg.pages[i].subPage ? '↳' : String(cfg.pages.slice
 /** The last shown ordinary page must stay one: the phone has nothing else to show. */
 const lastMainPage = (p) => !p.subPage && p.enabled !== false && cfg.pages.filter((x) => !x.subPage && x.enabled !== false).length === 1;
 
+let subPagesChoice = null; // 'open' or 'closed' once the user has folded or opened the Sub pages group
 function renderPages() {
   if (selPage >= cfg.pages.length) selPage = Math.max(0, cfg.pages.length - 1);
   const list = $('pageTabs');
   const keepScroll = list.querySelector('.ptab-list')?.scrollTop || 0; // the tabs scroll in their own box, which is rebuilt here
-  const tabBox = h('div', { class: 'ptab-list', role: 'group', tabindex: '0', 'aria-label': t('s.nav.pages') }, ...cfg.pages.map((p, i) => {
-    const row = h('div', { class: 'ptab' + (i === selPage ? ' on' : '') + (p.enabled === false ? ' off' : ''), draggable: 'true', 'data-i': i,
+  const rows = cfg.pages.map((p, i) => {
+    const name = h('span', { class: 'pt-name' }, p.title || '(untitled)');
+    const row = h('div', { class: 'ptab' + (p.subPage ? ' sub' : '') + (i === selPage ? ' on' : '') + (p.enabled === false ? ' off' : ''), draggable: 'true', 'data-i': i,
       onclick: () => { selPage = i; selWidget = -1; renderPages(); } },
-      h('span', { class: 'pt-num' }, pageNumber(i)), h('span', { class: 'pt-ico' }, rich(p.icon || '◻')), h('span', { class: 'pt-name' }, p.title || '(untitled)'),
+      h('span', { class: 'pt-num' }, pageNumber(i)), h('span', { class: 'pt-ico' }, rich(p.icon || '◻')),
+      p.subPage ? h('span', { class: 'pt-col' }, name, h('small', { class: 'pt-by' })) : name,
       h('span', { class: 'pt-n' }, String((p.widgets || []).length)));
     dragSort(row, cfg.pages, (from, to) => { selPage = to; renderPages(); changed(); });
     return row;
-  }));
+  });
+  // the sub pages fold into one row under the ordinary pages, so many of them don't bury the rest; the one being edited stays
+  const subs = cfg.pages.map((p, i) => i).filter((i) => cfg.pages[i].subPage);
+  let choice = null; // what the user last chose; until then they are folded only when there are many
+  try { choice = localStorage.getItem('pb-subpages'); } catch (_) {}
+  choice = subPagesChoice || choice; // what was chosen on this page wins over storage: with storage blocked it is still remembered until reload
+  const open = choice ? choice === 'open' : subs.length <= 3;
+  const fold = subs.length ? h('button', { class: 'pt-fold', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'subPageRows',
+    onclick: () => {
+      subPagesChoice = open ? 'closed' : 'open';
+      try { localStorage.setItem('pb-subpages', subPagesChoice); } catch (_) {}
+      renderPages();
+      $('pageTabs').querySelector('.pt-fold').focus();
+    } },
+    h('span', { class: 'pt-chev', 'aria-hidden': 'true' }, '▸'), h('span', { class: 'pt-name' }, t('s.js.subPages')), h('span', { class: 'pt-n' }, String(subs.length))) : null;
+  const tabBox = h('div', { class: 'ptab-list', role: 'group', tabindex: '0', 'aria-label': t('s.nav.pages') },
+    ...rows.filter((_, i) => !cfg.pages[i].subPage), fold,
+    fold ? h('div', { class: 'pt-subs', id: 'subPageRows' }, ...subs.filter((i) => open || i === selPage).map((i) => rows[i])) : null);
   list.replaceChildren(tabBox, h('button', { class: 'btn', style: { width: '100%', marginTop: '8px' }, onclick: () => openTemplates(null) }, t('s.js.newPage')),
     h('div', { class: 'row', style: { gap: '6px', marginTop: '8px' } },
       h('button', { class: 'btn sm', style: { flex: '1' }, title: t('s.js.saveAllPages'), onclick: () => exportPages(cfg.pages, 'phonebox-pages') }, icon('download', 'm'), t('s.js.export')),
       h('button', { class: 'btn sm', style: { flex: '1' }, title: t('s.js.loadPages'), onclick: importPages }, icon('upload', 'm'), t('s.js.import'))));
+  fillSubKeys();
   // keep the scroll position, then bring the selected tab into the box (the box only: scrollIntoView would move the page too)
   tabBox.scrollTop = keepScroll;
   const on = tabBox.querySelector('.ptab.on');
@@ -2482,6 +2628,18 @@ function renderPages() {
   }
   renderPageEditor();
   refreshGuide(); // every change of the page list (a load, a Revert, a look) ends here
+}
+
+/** Under each sub page in the list: the keys that open it, or a warning when none does. Also run on a section change,
+ *  since the keys are edited elsewhere. */
+function fillSubKeys() {
+  for (const el of document.querySelectorAll('#pageTabs .pt-by')) {
+    const p = cfg.pages[+el.closest('.ptab').dataset.i];
+    const keys = (cfg.shortcuts || []).filter((s) => p?.id && s.subPage === p.id).map((s) => s.label || s.id).join(', ');
+    el.textContent = keys ? t('s.js.subBy', { keys }) : `⚠ ${t('s.js.subNoKey')}`;
+    el.title = el.textContent; // a long list of key names is cut short
+    el.classList.toggle('warn', !keys);
+  }
 }
 
 const fmtIdle = (s) => (!s ? t('s.js.never') : s < 60 ? `${s} s` : s % 60 ? `${Math.round(s / 6) / 10} ${t('s.js.min')}` : `${s / 60} ${t('s.js.min')}`);
@@ -2731,9 +2889,8 @@ for (const b of $('screenSeg').children) b.onclick = () => {
 setStage(stageMode);
 
 function renderTabsOnly() {
-  const tabs = $('pageTabs').querySelectorAll('.ptab');
   cfg.pages.forEach((p, i) => {
-    const t = tabs[i];
+    const t = $('pageTabs').querySelector(`.ptab[data-i="${i}"]`); // the sub pages are listed apart, some not at all
     if (!t) return;
     t.querySelector('.pt-ico').replaceChildren(rich(p.icon || '◻'));
     t.querySelector('.pt-name').textContent = p.title || '(untitled)';
@@ -3203,11 +3360,14 @@ function addWidget(d, cell = null) {
   } else spot = newWidgetSpot(p, d.w, d.h, d.minW, d.minH);
   if (!spot) { toast(t('s.js.noFreeSpace'), true); return; }
   p.widgets.push({ id: '', type: d.type, ...spot, options: defaultOptions(d.type) });
+  if (spot.landscapeHidden) toast(t('s.js.addedUprightOnly'));
   tidyUpright(p);
   selWidget = p.widgets.length - 1;
   rememberWidget(d.type);
   changed(); renderCanvas(); renderInspector(); renderTabsOnly(); renderPalette();
-  $('pageTabs').querySelectorAll('.pt-n')[selPage].textContent = p.widgets.length;
+  // the row is found by its page index: the sub pages are listed apart and may be folded away
+  const count = $('pageTabs').querySelector(`.ptab[data-i="${selPage}"] .pt-n`);
+  if (count) count.textContent = p.widgets.length;
 }
 
 function renderInspector() {
@@ -3253,7 +3413,7 @@ function renderInspector() {
           if (!spot) { toast(t('s.js.noFreeSpaceCopy'), true); return; }
           const copy = { ...JSON.parse(JSON.stringify(w)), id: '', ...spot };
           if (!spot.upright) delete copy.upright;
-          delete copy.landscapeHidden;
+          if (!spot.landscapeHidden) delete copy.landscapeHidden;
           p.widgets.push(copy); tidyUpright(p); selWidget = p.widgets.length - 1; changed(); renderCanvas(); renderInspector(); renderPalette();
         } }, t('s.js.dup')),
         h('button', { class: 'btn sm danger', onclick: () => {
@@ -3730,6 +3890,34 @@ function optionField(w, o, onValChange, stack) {
           optsBox, h('span', { class: 'hint' }, t('s.w.followProvidersHint')));
       }
       return field(optsBox);
+    }
+    case 'drive': {
+      // One of the drives the agent lists in pc.disks; empty is the system drive. Any option that measures one drive
+      // uses this type, so every disk metric picks its drive the same way. A saved drive that is not listed now stays
+      // in the list, marked unavailable, so saving doesn't drop it.
+      let selected = typeof v === 'string' ? v : '';
+      const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
+      const fill = (disks) => {
+        const names = (disks || []).map((d) => d.name);
+        const system = (disks || []).find((d) => d.isSystem === true)?.name;
+        select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system})` : t('s.drive.system')),
+          ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
+          ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
+      };
+      let seq = 0;
+      const load = async () => {
+        const mine = ++seq;
+        try {
+          const response = await fetch('/api/state');
+          if (!response.ok || mine !== seq) return;
+          const data = await response.json();
+          if (mine !== seq) return;
+          fill((Array.isArray(data?.pc?.disks) ? data.pc.disks : []).filter((d) => d && typeof d.name === 'string' && d.name));
+        } catch (_) { }
+      };
+      fill(null);
+      load();
+      return field(h('div', { class: 'row', style: { gap: '8px' } }, select, h('button', { class: 'btn sm', onclick: load }, t('s.js.refresh'))));
     }
     case 'control-target': {
       let selected = v;
@@ -4848,11 +5036,42 @@ function renderCalendars() {
   cfg.calendars ??= [];
   $('calList').replaceChildren(...cfg.calendars.map((c, i) => h('div', { class: 'cal-row' },
     h('input', { type: 'text', value: c.name || '', placeholder: 'Name, e.g. Work', oninput: (e) => { c.name = e.target.value; changed(); } }),
-    h('input', { type: 'text', class: 'cal-url', value: c.url || '', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics', spellcheck: 'false',
-      oninput: (e) => { c.url = e.target.value.trim(); changed(); } }),
+    /^mac-calendar:/i.test(c.url || '')
+      ? h('span', { class: 'cal-url hint' }, t('s.cal.macRow'))
+      : h('input', { type: 'text', class: 'cal-url', value: c.url || '', placeholder: 'https://calendar.google.com/calendar/ical/…/basic.ics', spellcheck: 'false',
+        oninput: (e) => { c.url = e.target.value.trim(); changed(); } }),
     h('input', { type: 'color', value: c.color || CAL_COLORS[i % CAL_COLORS.length], title: 'Colour', oninput: (e) => { c.color = e.target.value; changed(); } }),
     h('button', { class: 'btn sm danger', onclick: () => { cfg.calendars.splice(i, 1); renderCalendars(); changed(); } }, t('s.js.remove')))));
 }
+// The calendars of this Mac's Calendar app: listing them the first time builds the reader and lets macOS ask for access.
+$('calAddMac').onclick = async () => {
+  const button = $('calAddMac'), pick = $('calMacPick');
+  button.disabled = true;
+  pick.hidden = false;
+  pick.replaceChildren(h('p', { class: 'hint' }, t('s.cal.macReading')));
+  let list = null;
+  try { list = await (await fetch('/api/calendars/mac', { method: 'POST' })).json(); } catch (_) { }
+  button.disabled = false;
+  if (!list || list.state !== 'allowed') { pick.hidden = true; toast(list && list.why ? list.why : t('s.cal.macFailed'), true); return; }
+  cfg.calendars ??= [];
+  const added = new Set(cfg.calendars.map((c) => (c.url || '').toLowerCase()));
+  const free = list.calendars.filter((c) => !added.has(('mac-calendar:' + c.id).toLowerCase()));
+  if (!free.length) { pick.hidden = true; toast(t(list.calendars.length ? 's.cal.macAllAdded' : 's.cal.macNone')); return; }
+  pick.replaceChildren(h('p', { class: 'hint' }, t('s.cal.macPick')), ...free.map((c) => h('button', {
+    class: 'btn sm', style: 'margin:0 6px 6px 0',
+    onclick: (e) => {
+      // the picker can stay open while cfg changes (a reload, another add): check again before adding
+      cfg.calendars ??= [];
+      const url = 'mac-calendar:' + c.id;
+      if (!cfg.calendars.some((x) => (x.url || '').toLowerCase() === url.toLowerCase())) {
+        cfg.calendars.push({ name: c.title, url, color: c.color || CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
+        renderCalendars(); changed();
+      }
+      e.target.remove();
+      if (!pick.querySelector('button')) pick.hidden = true;
+    },
+  }, c.account ? `${c.title} · ${c.account}` : c.title)));
+};
 $('installApp').onclick = async () => {
   $('installApp').disabled = true;
   $('appMissingText').textContent = tc('downloading and installing… (allow it on the phone if it asks)');
@@ -5247,6 +5466,37 @@ $('minimaxKey').oninput = () => {
   changed();
 };
 $('minimaxKeyRemove').onclick = () => { markRemoving(cfg.minimax); cfg.minimax.apiKey = ''; $('minimaxKey').value = ''; renderMinimaxKey(); changed(); };
+// OpenCode Go: the API key of the plan is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderOpenCodeGoKey() {
+  const saved = !!cfg.opencodeGo?.apiKeySet && cfg.opencodeGo.apiKey !== '';
+  $('opencodeGoKey').value = typeof cfg.opencodeGo?.apiKey === 'string' ? cfg.opencodeGo.apiKey : '';
+  $('opencodeGoKey').placeholder = saved ? '••••••••' : '';
+  $('opencodeGoKeyRemove').hidden = !saved;
+}
+$('opencodeGoKey').oninput = () => {
+  if ($('opencodeGoKey').value) cfg.opencodeGo.apiKey = $('opencodeGoKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.opencodeGo.apiKeySet && cfg.opencodeGo.removing) cfg.opencodeGo.apiKey = '';
+  else delete cfg.opencodeGo.apiKey;
+  changed();
+};
+$('opencodeGoKeyRemove').onclick = () => { markRemoving(cfg.opencodeGo); cfg.opencodeGo.apiKey = ''; $('opencodeGoKey').value = ''; renderOpenCodeGoKey(); changed(); };
+// Kimi for Coding: the API key is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderKimiKey() {
+  cfg.kimi ??= {};
+  const saved = !!cfg.kimi.apiKeySet && cfg.kimi.apiKey !== '';
+  $('kimiKey').value = typeof cfg.kimi.apiKey === 'string' ? cfg.kimi.apiKey : '';
+  $('kimiKey').placeholder = saved ? '••••••••' : '';
+  $('kimiKeyRemove').hidden = !saved;
+}
+$('kimiKey').oninput = () => {
+  if ($('kimiKey').value) cfg.kimi.apiKey = $('kimiKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.kimi.apiKeySet && cfg.kimi.removing) cfg.kimi.apiKey = '';
+  else delete cfg.kimi.apiKey;
+  changed();
+};
+$('kimiKeyRemove').onclick = () => { markRemoving(cfg.kimi); cfg.kimi.apiKey = ''; $('kimiKey').value = ''; renderKimiKey(); changed(); };
 // a token with scopes outside the manifest: the agent lists them in /api/slack/scopes (local only) once it has asked Slack about the token
 async function renderSlackScopes() {
   if (document.hidden || !cfg?.slack) return;
@@ -6126,6 +6376,41 @@ $('claudeDirAdd').onclick = () => {
   renderClaudeDirs(); changed();
   $('claudeDirList').querySelector('.cdir-row:last-child input')?.focus();
 };
+// Extra Codex homes (CODEX_HOME), the same rows: blank rows are dropped by the agent when saving
+function renderCodexHomes() {
+  // an entry pasted as null (Advanced › Apply JSON) is dropped by the agent too
+  const homes = cfg.codexBar.extraCodexHomes = (cfg.codexBar.extraCodexHomes ?? []).filter(Boolean);
+  $('codexHomeList').replaceChildren(...homes.map((d, i) => h('div', { class: 'cdir-row' },
+    h('input', { type: 'text', value: d.label || '', placeholder: 'work', maxlength: '20', oninput: (e) => { d.label = e.target.value; changed(); } }),
+    h('input', { type: 'text', value: d.dir || '', placeholder: '~/.codex-work', spellcheck: 'false', oninput: (e) => { d.dir = e.target.value.trim(); changed(); } }),
+    h('button', { class: 'btn sm danger', onclick: () => { homes.splice(i, 1); renderCodexHomes(); changed(); } }, t('s.js.remove')))));
+  $('codexHomeAdd').hidden = homes.length >= 10;
+}
+$('codexHomeAdd').onclick = () => {
+  cfg.codexBar.extraCodexHomes.push({ label: '', dir: '' });
+  renderCodexHomes(); changed();
+  $('codexHomeList').querySelector('.cdir-row:last-child input')?.focus();
+};
+// Other accounts of the API-key plans (Z.ai, Ollama, MiniMax): each one gets a card of its own, next to the card of
+// the provider's own key. Blank rows are dropped by the agent when saving.
+const QUOTA_ACCOUNT_PROVIDERS = [['zai', 'Z.ai'], ['ollama', 'Ollama'], ['minimax', 'MiniMax']];
+function renderQuotaAccounts() {
+  const accounts = cfg.quotaAccounts ??= [];
+  $('quotaAccountList').replaceChildren(...accounts.map((a, i) => h('div', { class: 'qacct-row' },
+    h('select', { onchange: (e) => { if (a.provider !== e.target.value) { a.provider = e.target.value; delete a.apiKeySet; delete a.apiKey; changed(); renderQuotaAccounts(); } } },
+      ...QUOTA_ACCOUNT_PROVIDERS.map(([id, name]) => h('option', { value: id, selected: a.provider === id }, name))),
+    h('input', { type: 'text', value: a.label || '', placeholder: 'work', maxlength: '20', oninput: (e) => { a.label = e.target.value; changed(); } }),
+    // the key is write-only: the page never had it, so an untouched field leaves it out and the stored one stays
+    h('input', { type: 'password', value: typeof a.apiKey === 'string' ? a.apiKey : '', placeholder: a.apiKeySet ? '••••••••' : '', autocomplete: 'new-password', spellcheck: 'false',
+      oninput: (e) => { a.apiKey = e.target.value; changed(); } }),
+    h('button', { class: 'btn sm danger', onclick: () => { accounts.splice(i, 1); renderQuotaAccounts(); changed(); } }, t('s.js.remove')))));
+  $('quotaAccountAdd').hidden = accounts.length >= 10;
+}
+$('quotaAccountAdd').onclick = () => {
+  cfg.quotaAccounts.push({ provider: 'zai', label: '', apiKey: '' });
+  renderQuotaAccounts(); changed();
+  $('quotaAccountList').querySelector('.qacct-row:last-child input')?.focus();
+};
 $('calAdd').onclick = () => {
   cfg.calendars ??= [];
   cfg.calendars.push({ name: '', url: '', color: CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
@@ -6156,6 +6441,9 @@ const TRIGGERS = {
   time: { label: 'it is between', match: '22:00-07:00' },
   push: { label: 'a pushed value', match: 'key, e.g. doorbell' },
   'quota-above': { label: 'an AI quota is above', value: '%', def: 80, match: 'any (or: claude|codex)' },
+  'quota-below': { label: 'an AI quota is left at or below', value: '%', def: 20, match: 'any (or: claude|codex)' },
+  'quota-error': { label: 'an AI quota has an error', match: 'any (or: claude|codex)' },
+  'quota-stale': { label: 'an AI quota has not been updated for', value: 'minutes', def: 60, match: 'any (or: claude|codex)' },
   'review-requested': { label: 'a GitHub review is requested', match: 'any repo (or: api|web)' },
   'ci-failed': { label: 'CI fails on my pull request', match: 'any repo (or: api|web)' },
   'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device (or: mouse|headset)' },
@@ -6164,6 +6452,8 @@ const TRIGGERS = {
   'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
   'mail-unread': { label: 'there is unread mail', match: 'any account (or: work|home)' },
   always: { label: 'always (use the days and hours below)' },
+  'discord-joined': { labelKey: 's.r.sn.c.discord-joined', matchKey: 's.r.discordMatch' },
+  'discord-left': { labelKey: 's.r.sn.c.discord-left', matchKey: 's.r.discordMatch' },
 };
 const ACTIONS = { goto: 'show the page', notify: 'show a notification', push: 'push a value', shortcut: 'run a shortcut', night: 'show the night screen' };
 const DAYS = [['mon', 'Mo'], ['tue', 'Tu'], ['wed', 'We'], ['thu', 'Th'], ['fri', 'Fr'], ['sat', 'Sa'], ['sun', 'Su']];
@@ -6228,10 +6518,14 @@ function ruleReleaseProblem(c) {
   return '';
 }
 
+const ruleHold = (r) => r.holdSec || (hasDiscordEvent(r) ? 30 : 0);
+const hasDiscordEvent = (c) => ruleUses(c, 'discord-joined') || ruleUses(c, 'discord-left');
 function ruleCard(r, i) {
+  const pulse = hasDiscordEvent(r);
+  const { night, ...instantActions } = ACTIONS;
   const set = (k, v, rerender = false) => { r[k] = v; changed(); if (rerender) renderRules(); };
   const sel = (value, options, onchange) => h('select', { onchange: (e) => onchange(e.target.value) },
-    ...Object.entries(options).map(([k, v]) => h('option', { value: k, selected: k === value }, tl(typeof v === 'string' ? v : v.label))));
+    ...Object.entries(options).map(([k, v]) => h('option', { value: k, selected: k === value }, v.labelKey ? t(v.labelKey) : tl(typeof v === 'string' ? v : v.label))));
   const text = (key, placeholder, cls = '') => h('input', { type: 'text', class: ['match', 'key', 'during'].includes(key) ? cls + ' technical-input' : cls, value: r[key] ?? '', placeholder, oninput: (e) => set(key, e.target.value || null) });
 
   // the fields of one trigger: what it matches, its number, a pushed value's operator, value and release value
@@ -6244,6 +6538,7 @@ function ruleCard(r, i) {
     // "starts in [10] minutes [title]": the number reads as part of the sentence, so it comes before the filter
     if (trig.valueFirst) cond.push(...valueBox());
     // the trigger table keeps English as its key, so the example value inside the box is translated too
+    if (trig.matchKey) cond.push(field('match', t(trig.matchKey), 'grow'));
     if (trig.match) cond.push(field('match', tl(trig.match), 'grow'));
     if (c.when === 'push') {
       // a release value only for a comparison with numbers: "above 35, release at 32"
@@ -6277,9 +6572,19 @@ function ruleCard(r, i) {
     if (!trig.valueFirst) cond.push(...valueBox());
     return cond;
   };
-  const notBox = (c) => h('label', { class: 'check rnot', title: t('s.r.notHint') },
+  const notBox = (c) => hasDiscordEvent(c) ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
-  const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v; changed(); renderRules(); });
+  const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
+    if (hasDiscordEvent(r)) {
+      const clearNot = (x) => {
+        if (hasDiscordEvent(x)) delete x.not;
+        if (isRuleGroup(x)) (x.conditions || []).forEach(clearNot);
+      };
+      clearNot(r);
+      r.forSec = 0;
+      if (r.then === 'night') r.then = 'notify';
+    }
+    changed(); renderRules(); });
   const groupSel = (c) => h('select', { class: 'rjoin', onchange: (e) => { c.when = e.target.value; changed(); } },
     ...Object.entries(RULE_GROUPS).map(([k, key]) => h('option', { value: k, selected: k === c.when }, t(key))));
   const newCondition = () => ({ when: 'session-waiting' });
@@ -6330,7 +6635,7 @@ function ruleCard(r, i) {
   if (r.then === 'shortcut') act.push(h('select', { onchange: (e) => set('shortcut', e.target.value || null) }, h('option', { value: '' }, t('s.r.pickShortcut')),
     ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === r.shortcut }, plain(`${s.icon || ''} ${s.label}`) || s.id))));
 
-  const num = (key, min, max, width = 64) => h('input', { type: 'number', min, max, style: `width:${width}px`, value: r[key] ?? '', placeholder: '0',
+  const num = (key, min, max, width = 64) => h('input', { type: 'number', min, max, style: `width:${width}px`, value: key === 'holdSec' && pulse ? ruleHold(r) : r[key] ?? '', placeholder: '0',
     oninput: (e) => set(key, e.target.value === '' ? (key === 'countdownSec' ? null : 0) : +e.target.value) });
   const days = (r.days || '').split(',').filter(Boolean);
   const dayBtns = h('span', { class: 'days' }, ...DAYS.map(([d, l]) => h('button', { class: 'day' + (!days.length || days.includes(d) ? ' on' : ''), title: t('s.r.onlyTheseDays'),
@@ -6342,7 +6647,7 @@ function ruleCard(r, i) {
   const opts = h('details', { class: 'ropts', open: !!(r.days || r.during || r.forSec || r.holdSec || r.cooldownMin || (r.priority ?? 5) !== 5 || r.countdownSec != null) },
     h('summary', {}, t('s.r.options'), h('span', { class: 'hint' }, ' ' + ruleSummary(r))),
     h('div', { class: 'line' }, h('b', {}, t('s.r.only')), dayBtns, h('span', { class: 'hint' }, t('s.r.between')), text('during', t('s.r.allDay'))),
-    h('div', { class: 'line' }, h('b', {}, t('s.r.wait')), h('span', { class: 'hint' }, t('s.r.actWhenLasts')), num('forSec', 0, 3600), h('span', { class: 'hint' }, t('s.r.thenRest')), num('cooldownMin', 0, 1440),
+    h('div', { class: 'line' }, h('b', {}, t('s.r.wait')), ...(pulse ? [] : [h('span', { class: 'hint' }, t('s.r.actWhenLasts')), num('forSec', 0, 3600), h('span', { class: 'hint' }, t('s.r.thenRest'))]), num('cooldownMin', 0, 1440),
       h('span', { class: 'hint' }, t('s.r.minBeforeAgain'))),
     h('div', { class: 'line' }, h('b', {}, t('s.r.hold')), h('span', { class: 'hint' }, t('s.r.holdKeep')), num('holdSec', 0, 3600),
       h('span', { class: 'hint' }, t('s.r.holdAfter'))),
@@ -6357,15 +6662,15 @@ function ruleCard(r, i) {
       h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
       h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
       live ? h('span', { class: 'live' }, '● ' + t('s.r.activeNow')) : null,
-      r.then !== 'night' ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
+      r.then !== 'night' && !(pulse && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
         const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
         toast(res.ok ? t('s.r.done') : t('s.js.couldNotRun'), !res.ok);
       } }, t('s.r.test')) : null,
       h('button', { class: 'btn sm danger', onclick: () => { cfg.rules.splice(i, 1); renderRules(); changed(); } }, t('s.r.del'))),
     ...whenLine,
-    h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
+    h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, pulse ? instantActions : ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
     r.then === 'night' ? h('span', { class: 'hint' }, t('s.r.onlyWhileNight')) :
-      r.then !== 'notify' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked) }),
+      r.then !== 'notify' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
         r.then === 'goto' ? t('s.r.onlyWhileGoto') : r.then === 'shortcut' ? t('s.r.onlyWhileShortcut') : t('s.r.onlyWhileValue')) : null,
     sentence,
     opts);
@@ -6406,14 +6711,14 @@ function ruleConditionSentence(c) {
     } else text = sn('pushOn', { key });
   } else {
     text = sn('c.' + c.when, { n });
-    if (names && trig.match) text = sn('matching', { c: text, m: names });
+    if (names && (trig.match || trig.matchKey)) text = sn('matching', { c: text, m: names });
   }
   return c.not ? sn('not', { c: text }) : text;
 }
 function ruleSentence(r) {
   const sn = (k, v) => t('s.r.sn.' + k, v);
   const group = isRuleGroup(r);
-  const forSec = r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
+  const forSec = hasDiscordEvent(r) ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
   let when = ruleConditionSentence(r);
   if (forSec) when = sn('for', { c: group ? `(${when})` : when, n: forSec });
   const page = plain(cfg.pages.find((p) => p.id === r.page)?.title || '') || '…';
@@ -6427,7 +6732,7 @@ function ruleSentence(r) {
   }[r.then]?.() || '…';
   const out = [!group && !r.not && r.when === 'always' ? sn('ruleAlways', { then }) : sn('rule', { when, then })];
   if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false)) out.push(sn('undo.' + r.then));
-  if (r.holdSec > 0) out.push(sn('hold', { n: r.holdSec }));
+  if (ruleHold(r)) out.push(sn('hold', { n: ruleHold(r) }));
   const days = (r.days || '').split(',').filter(Boolean);
   if (days.length) {
     const fmt = new Intl.DateTimeFormat(window.PhoneBoxI18n?.getLocale?.() || undefined, { weekday: 'short' });
@@ -6448,7 +6753,7 @@ function ruleSummary(r) {
   if (r.days) parts.push(r.days.split(',').map(d => tl(DAYS.find(([id]) => id === d)?.[1] || d)).join(' '));
   if (r.during) parts.push(r.during);
   if (r.forSec) parts.push(t('s.r.afterSec', { n: r.forSec }));
-  if (r.holdSec) parts.push(t('s.r.holdPart', { n: r.holdSec }));
+  if (ruleHold(r)) parts.push(t('s.r.holdPart', { n: ruleHold(r) }));
   if (r.cooldownMin) parts.push(t('s.r.restMin', { n: r.cooldownMin }));
   if (r.then === 'goto' && (r.priority ?? 5) !== 5) parts.push(t('s.r.priorityPart', { level: tl(PRIORITIES[r.priority] || r.priority) }));
   if (r.then === 'goto' && r.countdownSec != null) parts.push(r.countdownSec ? t('s.r.countdownSec', { n: r.countdownSec }) : t('s.r.noCountdown'));
@@ -6596,6 +6901,67 @@ function renderClaudeAnswers() {
   $('codexMcpState').textContent = '';
   renderCodexMcp();
   $('claudeTypedAnswers').hidden = !cfg.claude?.answerQuestions;
+}
+// Claude Code on other machines: one named key each, which opens only the three hook addresses on the Wi-Fi port
+let claudeRemoteInfo = null, claudeRemoteSel = '', claudeRemoteHost = '';
+async function loadClaudeRemote() {
+  try { claudeRemoteInfo = await (await fetch('/api/claude/remote')).json(); } catch (_) { claudeRemoteInfo = null; }
+  renderClaudeRemote();
+}
+function renderClaudeRemote() {
+  const box = $('claudeRemote');
+  box.hidden = !cfg.claude?.remoteHooks;
+  if (box.hidden) return;
+  const info = claudeRemoteInfo;
+  if (!cfg.lan?.enabled || (info && !info.lan)) { box.replaceChildren(h('p', { class: 'hint', style: { margin: '4px 0' } }, t('s.claude.remoteNoLan'))); return; }
+  const list = cfg.claude.remoteMachines ??= [];
+  // a machine is set up from its saved key only: a key not saved yet would not open anything
+  let stored = [];
+  try { stored = JSON.parse(saved)?.claude?.remoteMachines || []; } catch (_) {}
+  const savedKey = (m) => (m.id && m.key && stored.some((s) => s.id === m.id && s.key === m.key)) ? m.key : '';
+  if (!list.some((m) => m.id && m.id === claudeRemoteSel)) claudeRemoteSel = '';
+  const rows = list.map((m, i) => h('div', { class: 'row', style: { gap: '8px', margin: '0 0 6px', flexWrap: 'wrap' } },
+    h('input', { type: 'text', value: m.name || '', maxlength: '32', placeholder: t('s.claude.remoteNamePlaceholder'), spellcheck: 'false', style: { width: '160px' },
+      oninput: (e) => { m.name = e.target.value; changed(); } }),
+    h('code', {}, m.key ? m.key.slice(0, 6) + '…' : tc('(generated on save)')),
+    h('button', { class: 'btn sm', disabled: !savedKey(m), onclick: () => { navigator.clipboard?.writeText(savedKey(m)); toast(t('s.claude.remoteKeyCopied')); } }, t('s.wh.copyKey')),
+    h('button', { class: 'btn sm', disabled: !m.key, onclick: () => { m.key = ''; if (claudeRemoteSel === m.id) claudeRemoteSel = ''; renderClaudeRemote(); changed(); toast(t('s.claude.remoteKeyOnSave')); } }, t('s.k.newKey')),
+    h('button', { class: 'btn sm' + (claudeRemoteSel && claudeRemoteSel === m.id ? ' primary' : ''), disabled: !m.id,
+      onclick: () => { claudeRemoteSel = claudeRemoteSel === m.id ? '' : m.id; renderClaudeRemote(); } }, t('s.claude.remoteSetup')),
+    h('button', { class: 'btn sm danger', onclick: () => { list.splice(i, 1); renderClaudeRemote(); changed(); } }, t('s.js.remove'))));
+  const add = list.length < 20 ? h('div', { style: { margin: '0 0 8px' } }, h('button', { class: 'btn sm', onclick: () => {
+    list.push({ id: '', name: '', key: '' });
+    renderClaudeRemote(); changed();
+    box.querySelector('.row:last-of-type input')?.focus();
+  } }, t('s.claude.remoteAdd'))) : '';
+  box.replaceChildren(h('p', { class: 'hint', style: { margin: '4px 0 8px' } }, t('s.claude.remoteHint')),
+    ...(rows.length ? rows : [h('p', { class: 'hint', style: { margin: '0 0 6px' } }, t('s.claude.remoteNone'))]), add,
+    claudeRemoteSel ? remoteSetup(list.find((m) => m.id === claudeRemoteSel), savedKey) : '');
+}
+function remoteSetup(m, savedKey) {
+  const info = claudeRemoteInfo;
+  const key = savedKey(m);
+  const wrap = h('div', { class: 'card', style: { padding: '10px 12px', margin: '4px 0 10px' } }, h('b', {}, m.name));
+  if (!key || !info?.lan) { wrap.append(h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.claude.remoteSaveFirst'))); return wrap; }
+  // the key goes in a header file only the user can read; the hooks name the file, so the key is in no settings and no command line
+  // in a subshell, so the umask does not stay set in the shell it is typed in; an existing file keeps its mode when
+  // written to, so it is removed first, and chmod makes sure of the mode either way
+  const f = info.keyFile;
+  const line = (k) => `(umask 077; mkdir -p ~/.claude && rm -f ${f} && printf 'Authorization: Bearer %s\\n' '${k}' > ${f} && chmod 600 ${f})`;
+  const hosts = info.hosts || [];
+  if (!hosts.includes(claudeRemoteHost)) claudeRemoteHost = hosts[0] || '';
+  const snippet = info.snippets?.[claudeRemoteHost] || '';
+  const sel = h('select', { onchange: (e) => { claudeRemoteHost = e.target.value; renderClaudeRemote(); } },
+    ...hosts.map((x) => { const o = h('option', { value: x }, `${x.includes(':') ? `[${x}]` : x}:${info.port}`); o.selected = x === claudeRemoteHost; return o; }));
+  wrap.append(
+    h('p', { class: 'hint', style: { margin: '8px 0 4px' } }, t('s.claude.remoteStep1')),
+    h('code', { class: 'cmdline', dir: 'ltr', title: t('s.wh.clickToCopy'), onclick: () => { navigator.clipboard?.writeText(line(key)); toast(t('s.wh.copied')); } }, line(key.slice(0, 6) + '…')),
+    h('p', { class: 'hint', style: { margin: '10px 0 4px' } }, t('s.claude.remoteStep2')),
+    h('div', { class: 'row', style: { gap: '8px', margin: '0 0 6px' } }, h('span', {}, t('s.claude.remoteAddress')), sel,
+      h('button', { class: 'btn sm', disabled: !snippet, onclick: () => { navigator.clipboard?.writeText(snippet); toast(t('s.wh.copied')); } }, t('s.claude.remoteCopyHooks'))),
+    h('pre', { dir: 'ltr', style: { maxHeight: '220px', overflow: 'auto', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', margin: '0 0 6px', userSelect: 'all' } }, snippet),
+    h('p', { class: 'hint', style: { margin: 0 } }, t('s.claude.remoteNote')));
+  return wrap;
 }
 $('codexMcpCopy').onclick = async () => {
   if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
@@ -6798,17 +7164,30 @@ function paintDeckPicture(ki, s, url) {
     URL.revokeObjectURL(url);
     // the emoji goes back only into a card this image still fills: an error arrives late, and a repaint puts the next
     // picture in the same element, where the error of the picture it replaced must not take its place
-    if (img.parentNode === ki) ki.replaceChildren(rich(s.icon || '•'));
+    if (img.parentNode === ki) { ki.replaceChildren(keyGlyph(s)); ki.closest('.key')?.classList.toggle('k-tile', !!ki.querySelector('.k-tilebg')); }
     // the absence is recorded only while the entry still belongs to this picture: a picture replaced, removed or
     // reloaded meanwhile has its own entry (or one still on its way), which must keep it
     if (deckPics.get(s.id)?.url !== url) return;
     deckPics.set(s.id, { none: true });
   } });
   ki.replaceChildren(img);
+  ki.closest('.key')?.classList.remove('k-tile'); // a picture is not drawn on a tile
+}
+/** The emoji as the phone draws it: with icon style "tile", a single emoji we have a line icon for sits on a tile in the key's colour. */
+function keyGlyph(s) {
+  const name = s.iconStyle === 'tile' ? EMOJI_ICON[String(s.icon == null ? '' : s.icon).replace(/\uFE0F/g, '').trim()] : undefined;
+  if (!name) return rich(s.icon || '•');
+  const tile = document.createElement('span');
+  tile.className = 'k-tilebg';
+  tile.style.setProperty('--k', s.color || '#6b7280');
+  tile.style.setProperty('--k-fg', window.PhoneBoxTileFg ? window.PhoneBoxTileFg(s.color) : '#fff');
+  tile.append(icon(name));
+  return tile;
 }
 /** Fills a card's .ki with the shortcut's emoji, and then with its uploaded picture when the agent has one. */
 function paintDeckIcon(ki, s) {
-  ki.replaceChildren(rich(s.icon || '•'));
+  ki.replaceChildren(keyGlyph(s));
+  ki.closest('.key')?.classList.toggle('k-tile', !!ki.querySelector('.k-tilebg'));
   if (!s.id) return;
   const known = deckPics.get(s.id);
   if (known) {
@@ -6852,12 +7231,14 @@ function renderDeck() {
   deck.style.setProperty('--cols', deckCols());
   deck.textContent = '';
   cfg.shortcuts.forEach((s, i) => {
-    const ki = h('span', { class: 'ki' }, rich(s.icon || '•'));
+    const ki = h('span', { class: 'ki' }, keyGlyph(s));
     paintDeckIcon(ki, s);
     const k = h('div', { class: 'key' + (i === selKey ? ' sel' : ''), draggable: 'true', 'data-i': i, style: { '--k': s.color || '#6b7280' },
       onclick: () => { selKey = i; renderDeck(); } },
       ki, h('span', { class: 'kl' }, s.label || '(untitled)'));
     k.style.setProperty('--k', s.color || '#6b7280');
+    // paintDeckIcon ran before the card existed, so its tile class is set here (a picture that arrives later removes it again)
+    k.classList.toggle('k-tile', !!ki.querySelector('.k-tilebg'));
     dragSort(k, cfg.shortcuts, (from, to) => { selKey = to; renderDeck(); changed(); });
     deck.append(k);
   });
@@ -6890,8 +7271,22 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => upd('cmd', e.target.value, false) });
-  const preset = h('select', { onchange: (e) => { if (e.target.value) { cmdIn.value = e.target.value; upd('cmd', e.target.value, false); cmdIn.focus(); } e.target.value = ''; } },
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  const setCmd = (cmd) => {
+    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    upd('cmd', cmd, false);
+  };
+  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const preset = h('select', { onchange: (e) => {
+    const cmd = e.target.value;
+    e.target.value = '';
+    if (!cmd) return;
+    setCmd(cmd);
+    // the on / off fields change with an own-state command
+    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
+    cmdIn.value = cmd;
+    cmdIn.focus();
+  } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
   ed.append(
@@ -6909,6 +7304,7 @@ function renderEditor() {
           h('div', { class: 'emojis' }, ...EMOJIS.map((em) => h('button', { 'data-emoji': em, title: em, 'aria-label': em, onclick: () => { iconIn.value = em; upd('icon', em); } }, rich(em))))),
         customIconField(s),
         iconSizeField(s, upd),
+        iconStyleField(s, upd),
         h('div', { class: 'field' }, h('label', {}, t('s.z.colour')), h('div', { class: 'row' }, colorIn), sw)),
       h('div', {}, ...actionFields(s, upd, text, cmdIn, preset),
         h('div', { class: 'field' }, h('label', {}, tc('Id')), s.id ? h('code', {}, s.id) : h('span', { class: 'hint' }, t('s.k.genOnSave'))))));
@@ -6925,6 +7321,20 @@ function iconSizeField(s, upd) {
       } }, label)));
   return h('div', { class: 'field' }, h('label', {}, t('s.k.iconSize')), h('div', { class: 'row' }, seg),
     h('span', { class: 'hint' }, t('s.k.iconSizeHint')));
+}
+
+// How the phone draws the emoji: as it is, or as a white line icon on a rounded tile in the key's colour. The cards above
+// show the result as you change it. Pictures and program icons are not drawn on a tile.
+function iconStyleField(s, upd) {
+  const styles = [['', tc('Plain')], ['tile', tc('Tile')]];
+  const seg = h('div', { class: 'seg', role: 'group', 'aria-label': tc('Icon style') },
+    ...styles.map(([v, label]) => h('button', { type: 'button', class: (s.iconStyle || '') === v ? 'on' : '', 'aria-pressed': String((s.iconStyle || '') === v),
+      onclick: (e) => {
+        upd('iconStyle', v || undefined);
+        for (const b of seg.children) { const on = b === e.currentTarget; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+      } }, label)));
+  return h('div', { class: 'field' }, h('label', {}, tc('Icon style')), h('div', { class: 'row' }, seg),
+    h('span', { class: 'hint' }, tc('Tile draws the icon in a rounded square in the key colour. Pictures you upload and program icons are shown as they are.')));
 }
 
 // A custom icon image (PNG, WEBP or SVG) overrides both the emoji and the auto-detected program icon on the phone.
@@ -7041,8 +7451,10 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
   const isMute = s.cmd === 'builtin:mute';
+  // these keys read their state from the computer, so they are always on / off keys
+  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isMute, disabled: isMute, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7059,7 +7471,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !isMute) {
+  if (s.toggle && !ownState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
@@ -7116,7 +7528,10 @@ function renderDeckKeysOnly() {
     if (!k) return;
     k.style.setProperty('--k', s.color || '#6b7280');
     // the emoji is the fallback: a card whose uploaded picture arrived keeps the picture
-    if (!deckPics.get(s.id)?.url) k.querySelector('.ki').replaceChildren(rich(s.icon || '•'));
+    if (!deckPics.get(s.id)?.url) {
+      k.querySelector('.ki').replaceChildren(keyGlyph(s));
+      k.classList.toggle('k-tile', s.iconStyle === 'tile' && !!k.querySelector('.k-tilebg'));
+    }
     k.querySelector('.kl').textContent = s.label || '(untitled)';
   });
 }
@@ -7546,6 +7961,15 @@ function appearanceEditor(owner, parents, label, widget = false) {
     if (!widget) numeric('gap', t('s.ap.gap'), 24, 8);
     numeric('padding', t('s.ap.padding'), 24, 12);
     if (!widget) numeric('pagePadding', t('s.ap.pagePadding'), 32, 14);
+    // A page's own album art tint (#1802): pages only. The global level is Display's, and a widget has no background.
+    if (!widget && parents().length) {
+      const levels = { off: t('s.artTint.off'), subtle: t('s.artTint.subtle'), vivid: t('s.artTint.vivid'), immersive: t('s.artTint.immersive') };
+      const display = cfg.display?.artTint === false || cfg.display?.artTint === 'off' ? 'off' : levels[cfg.display?.artTint] ? cfg.display.artTint : 'subtle';
+      fields.push(h('div', { class: 'field' }, h('label', {}, t('s.artTint.page')),
+        h('select', { 'aria-label': t('s.artTint.page'), onchange: e => set('artTint', e.target.value || null) },
+          h('option', { value: '', selected: !owner.appearance?.artTint }, t('s.artTint.asDisplay', { level: levels[display] })),
+          ...Object.entries(levels).map(([value, text]) => h('option', { value, selected: owner.appearance?.artTint === value }, text)))));
+    }
     // The PR's widget appearance controls: colours and fills, plus the per-widget fill override.
     const own = owner.appearance || {};
     const themeColor = (cfg.display?.theme === 'white' || (cfg.display?.theme === 'system' && matchMedia('(prefers-color-scheme: light)').matches)) ? '#000000' : '#ffffff';
@@ -7751,6 +8175,8 @@ function bindForm() {
     if (el.type === 'checkbox') el.checked = !!v;
     else if (type === 'device-serials' || type === 'stock-symbols' || type === 'lines' || type === 'extra-hosts') el.value = (Array.isArray(v) ? v : []).join('\n');
     else if (type === 'hour12') el.value = v === true || v === 'true' ? 'true' : v === 'auto' ? 'auto' : 'false';
+    // display.artTint was a switch: true and false stay the subtle and off levels, and are written back as such
+    else if (type === 'artTint') el.value = v === false || v === 'off' ? 'off' : v === 'vivid' || v === 'immersive' ? v : 'subtle';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
     else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
     else el.value = v ?? (p === 'display.widgetFill' ? 100 : '');
@@ -7764,6 +8190,7 @@ function bindForm() {
       if (type === 'extra-hosts') val = [...new Set(val.split(/[\n,;]+/).map(s => s.trim()).filter(Boolean))];
       if (type === 'stock-symbols') val = [...new Set(val.toLowerCase().split(/[\n,;]+/).map(s => s.trim()).filter(Boolean))];
       if (type === 'hour12') val = val === 'true' ? true : val === 'auto' ? 'auto' : false;
+      if (type === 'artTint') val = val === 'off' ? false : val === 'subtle' ? true : val;
       if (p === 'adbPath' && val === '') val = null;
       setPath(cfg, p, val);
       if (p === 'display.widgetFill') $('widgetFillValue').textContent = val + '%';
@@ -7775,6 +8202,7 @@ function bindForm() {
       if (p === 'bridge.notifications') renderBridge();
       if (p === 'computerNotifications.enabled') renderComputerNotifications();
       if (p === 'claude.answerQuestions' || p === 'claude.codexQuestions' || p === 'claude.phoneApprovals') renderClaudeAnswers();
+      if (p === 'claude.remoteHooks' || p === 'lan.enabled') renderClaudeRemote();
       if (p === 'display.controlsSide') renderControlsSide();
       if (TONE_SOUNDS.some((sound) => p === `display.${sound}Sound`)) renderTones();
       if (p === 'photos.source' || p === 'photos.immichUrl' || p === 'photos.immichKey') renderPhotoSource();
@@ -7796,11 +8224,16 @@ function bindForm() {
   renderOllamaKey();
   renderZaiKey();
   renderMinimaxKey();
+  renderOpenCodeGoKey();
+  renderKimiKey();
   renderSlackScopes();
   renderClaudeDirs();
+  renderQuotaAccounts();
+  renderCodexHomes();
   renderBridge();
   renderComputerNotifications();
   renderClaudeAnswers();
+  renderClaudeRemote();
   renderControlsSide();
   renderTones();
   renderPhotoSource();
@@ -7901,7 +8334,15 @@ async function loadInfo() {
     pill.querySelector('span').textContent = i.connected ? t('s.conn.connected') + (i.via ? ' · ' + i.via : '') : t('s.conn.notConnected');
     const osBefore = osName;
     osName = i.os || 'windows';
-    if (osName !== osBefore && $('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
+    if (osName !== osBefore) {
+      if ($('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
+      if (selWidget >= 0) {
+        // Commit an uncommitted inspector edit before the inspector is rebuilt.
+        const f = document.activeElement;
+        if (f && $('inspector')?.contains(f)) f.blur();
+        renderInspector(); // widget options such as silenceSpeakers are per system
+      }
+    }
     $('codexMcp').hidden = i.os !== 'windows';
     $('lhmHelp').hidden = osName !== 'windows';
     $('mediaArtworkCard').hidden = osName !== 'linux';
@@ -7923,6 +8364,7 @@ async function loadInfo() {
     $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
     $('followWindowsLockOption').style.display = osName === 'windows' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
+    $('calAddMac').style.display = $('calMacHint').style.display = osName === 'macos' ? '' : 'none';
     $('computerNotificationsCard').style.display = osName === 'linux' ? '' : 'none';
     refreshIndexStatus(); // the index offers only the settings this system has, so it follows those three lines
     // Platform detection can hide the open card or make the requested card available.
@@ -7981,6 +8423,7 @@ async function loadInfo() {
     $('restartBtn').hidden = !lan.restartNeeded && !lan.localPortRestart;
     renderUpdate(await (await fetch('/api/update')).json());
     renderWebhooks(lan);
+    loadClaudeRemote();
     const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook, petHook] = await Promise.all([
       fetch('/api/claude/hook').then((r) => r.json()),
       fetch('/api/codex/hook').then((r) => r.json()),
@@ -8019,10 +8462,10 @@ function fillDefaults() {
   cfg.nvidiaSmi ??= true;
   cfg.batteries ??= { corsair: false };
   cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
-  cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 };
+  cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
   cfg.slack ??= { enabled: false };
@@ -8031,6 +8474,7 @@ function fillDefaults() {
   cfg.ollama ??= {};
   cfg.zai ??= {};
   cfg.minimax ??= {};
+  cfg.opencodeGo ??= {};
   cfg.klipper ??= { enabled: false, printers: [] };
   cfg.mail ??= { enabled: false, everySec: 120, accounts: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
@@ -8046,30 +8490,84 @@ function fillDefaults() {
   cfg.gentleShell = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.gentleShell };
 }
 
-async function load({ keepView = false } = {}) {
+const sameSettingsValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const settingsRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const settingsIdList = rows => rows.every(row => typeof row?.id === 'string' && row.id)
+  && new Set(rows.map(row => row.id)).size === rows.length;
+
+// Replay only edits newer than the PUT. The returned settings can include normalized fields, newly assigned ids or another tab's changes.
+function rebaseSettings(submitted, draft, server) {
+  if (sameSettingsValue(submitted, draft)) return server;
+  if (settingsRecord(submitted) && settingsRecord(draft) && settingsRecord(server)) {
+    const values = new Map(Object.entries(server));
+    for (const key of Object.keys(submitted)) if (!Object.prototype.hasOwnProperty.call(draft, key)) values.delete(key);
+    for (const [key, value] of Object.entries(draft)) {
+      if (!sameSettingsValue(submitted[key], value)) values.set(key, rebaseSettings(submitted[key], value, server[key]));
+    }
+    const result = Object.fromEntries(values);
+    if (Object.getOwnPropertyDescriptor(draft, 'removing')?.enumerable === false) markRemoving(result);
+    return result;
+  }
+  if ([submitted, draft, server].every(Array.isArray)) {
+    if ([submitted, draft, server].every(settingsIdList)) {
+      const before = new Map(submitted.map(row => [row.id, row]));
+      const local = new Map(draft.map(row => [row.id, row]));
+      const latest = new Map(server.map(row => [row.id, row]));
+      const reordered = submitted.length !== draft.length || submitted.some((row, i) => row.id !== draft[i]?.id);
+      const order = reordered ? [...local.keys(), ...latest.keys()] : [...latest.keys(), ...local.keys()];
+      return [...new Set(order)].flatMap(id => {
+        const original = before.get(id), edited = local.get(id), savedRow = latest.get(id);
+        if (!edited) return !original && savedRow ? [savedRow] : [];
+        const row = rebaseSettings(original, edited, savedRow);
+        return row === undefined ? [] : [row];
+      });
+    }
+    // Newly added rows may still have blank ids when sent. If the lists keep their shape, use the id assigned at that position.
+    if (submitted.length === draft.length && submitted.length === server.length && submitted.every((row, i) =>
+      typeof row?.id === 'string' && settingsRecord(server[i]) && row.id === draft[i]?.id && (!row.id || row.id === server[i].id))) {
+      return draft.map((row, i) => rebaseSettings(submitted[i], row, server[i]));
+    }
+  }
+  return draft;
+}
+
+function renderSettings() {
+  fillDefaults();
+  // the saved language must be active before the first render: the settings page is built in JavaScript, so a browser
+  // in English that has display.language = "vi" would otherwise render every editor in English and never rebuild them
+  if (window.PhoneBoxI18n) applyLanguageUi(cfg.display?.language || 'auto');
+  else localizeCatalog();
+  renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderCharge(); bindForm();
+}
+
+async function load({ keepView = false, submitted } = {}) {
   // next to the settings page as ../panel/ (the agent serves the panel there, so does the web demo)
   if (!gridLib) gridLib = await import('../panel/grid.js');
   if (!catalogRaw) catalogRaw = await (await fetch('/api/catalog')).json();
   const res = await fetch('/api/settings');
   // the version only with a body that was read whole: a version kept over the old settings would let a later Save write
   // them back over a newer save (a Disconnect's new Wi-Fi key and block list among them)
+  if (!res.ok) throw new Error('Settings could not be read');
   const fresh = await res.json();
+  if (!settingsRecord(fresh)) throw new Error('Invalid settings response');
+  const edits = submitted !== undefined && JSON.stringify(cfg) !== submitted ? cfg : null;
+  const selection = [selPage, selWidget];
   cfgVersion = res.headers.get('X-Config-Version');
   cfg = fresh;
   takeMailSaved(cfg); // before the Mail rows are drawn
-  fillDefaults();
-  // the saved language must be active before the first render: the settings page is built in JavaScript, so a browser
-  // in English that has display.language = "vi" would otherwise render every editor in English and never rebuild them
-  if (window.PhoneBoxI18n) applyLanguageUi(cfg.display?.language || 'auto');
-  else localizeCatalog();
-  forgetDeckPics(); // the settings were just re-read: an icon may have been uploaded or removed elsewhere
-  forgetPagePics(); // and so may a page's own picture
-  jellyfinSavedUrl = cfg.jellyfin.url || ''; // the address the saved key belongs to
-  renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderCharge(); bindForm();
+  forgetDeckPics();
+  forgetPagePics();
+  jellyfinSavedUrl = cfg.jellyfin?.url || ''; // the address the saved key belongs to
+  renderSettings();
   // the editors fill in the sections and fields they own (feeds, cameras, an action's "enabled", ...), so the
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
   // get back to a clean state
   saved = JSON.stringify(cfg);
+  if (edits) {
+    cfg = rebaseSettings(JSON.parse(submitted), edits, cfg);
+    [selPage, selWidget] = selection;
+    renderSettings();
+  }
   changed(); loadInfo(); loadPhones(); refreshSoundRevs();
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   buildIndex({ keepView }); route({ keepView });
@@ -8110,9 +8608,10 @@ async function doSave() {
   if (badRelease) { toast(badRelease.validationMessage || t('s.couldNotSave'), true); badRelease.reportValidity(); return false; }
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+  const submitted = JSON.stringify(cfg);
   let r;
   try {
-    r = await fetch('/api/settings', { method: 'PUT', headers, body: JSON.stringify(cfg) });
+    r = await fetch('/api/settings', { method: 'PUT', headers, body: submitted });
   } catch (_) {
     toast(t('s.couldNotSave'), true);
     return false;
@@ -8120,7 +8619,11 @@ async function doSave() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
-  await load({ keepView: true }); // the settings were just read again: the same field stays under the pointer
+  try { await load({ keepView: true, submitted }); } // the settings were just read again: the same field stays under the pointer
+  catch (_) {
+    toast(t('s.couldNotSave'), true);
+    return false;
+  }
   // Another tab may have disabled an opt-in during installation. Refresh status only, never retry the write.
   if ($('codexMcpRegistration').open && $('codexMcpBtn').dataset.state === 'disabled'
       && cfg.claude?.phoneApprovals && cfg.claude?.codexQuestions) codexMcp('status');
@@ -8200,13 +8703,17 @@ function renderUpdate(u) {
   $('updRepo').textContent = cfg.updates?.repo || 'ersinkoc/phonebox';
   const line = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
   $('updInfo').replaceChildren(
-    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
+    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed || u.managedBy ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
     ...line(t('s.adv.phoneApp'), s.appVersion ? s.appVersion + (s.appUpdate ? ` → ${s.latest} ` + t('s.adv.needsUsb') : ' ' + t('s.adv.upToDate')) : t('s.adv.notSeenYet')),
     ...line(t('s.adv.latestRelease'), s.latest ? s.latest : '—'),
     ...line(t('s.adv.lastCheck'), s.lastCheck ? new Date(s.lastCheck).toLocaleString() : t('s.adv.notYet')));
   // a copy outside the installed folder never updates itself (the line above says so): no button that does nothing (#497)
   const agentUpdate = s.agentUpdate && u.installed;
   $('updApply').hidden = !(agentUpdate || s.appUpdate);
+  // a package manager updates a packaged agent (#1934): say so where the button would be
+  const managedUpdate = !!(s.agentUpdate && u.managedBy);
+  $('updManaged').hidden = !managedUpdate;
+  $('updManaged').textContent = managedUpdate ? t('s.upd.packaged', { v: s.latest }) : '';
   // the same update, in the header: it is the one thing on this page that changes the agent itself
   const top = $('updTop'), busy = !!s.state && s.state !== 'idle' && s.state !== 'checking';
   top.hidden = !(agentUpdate || s.appUpdate);
@@ -9507,6 +10014,20 @@ function filterIndex(query) {
 }
 
 function bindIndex() {
+  // a link to a section is handled here: the browser's own jump runs before the section is shown and can stop short under
+  // the header. The hash is still set, so Back and Forward keep working through hashchange.
+  $('nav')?.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a || a.getAttribute('href') === location.hash) return;
+    // a modified or non-primary click (open in a new tab or window, download) keeps the browser's own behaviour
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+      || a.hasAttribute('target') || a.hasAttribute('download')) return;
+    const target = document.getElementById(a.getAttribute('href').slice(1));
+    if (target?.tagName !== 'SECTION') return;
+    e.preventDefault();
+    history.pushState(null, '', location.pathname + location.search + a.getAttribute('href'));
+    route();
+  });
   const input = $('idxFilter');
   if (input) {
     input.addEventListener('input', () => filterIndex(input.value));
@@ -9529,8 +10050,18 @@ function route({ keepView = false } = {}) {
   applyFocus(focused ? r : null, keepView);
   markIndex({ reveal: !keepView });
   if (id === 'webhooks') loadPushed();
+  if (id === 'pages') fillSubKeys();
   if (focused && !keepView) window.scrollTo(0, 0);
   fitLeads();
+  // a section link from the index lands below the header (see the click handler in bindIndex)
+  const sectionLink = !focused && !keepView && !askedGuide && location.hash.length > 1 && r.legacy;
+  if (sectionLink && document.getElementById(id)?.tagName === 'SECTION') {
+    // the layout position, not the box on screen: a section fades in with a short transform (pb-in) that would shift the box
+    const el = document.getElementById(id);
+    let top = 0;
+    for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+    window.scrollTo(0, Math.max(0, top - $('hdr').getBoundingClientRect().bottom));
+  }
   if (askedGuide && !$('setupGuide').hidden) $('setupGuide').scrollIntoView({ block: 'nearest' });
 }
 window.addEventListener('hashchange', () => route());
